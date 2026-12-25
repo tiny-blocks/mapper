@@ -16,7 +16,7 @@ final class Json
 
     public static function decode(string $payload): mixed
     {
-        $decoded = json_decode($payload, true);
+        $decoded = json_decode($payload, true, flags: JSON_BIGINT_AS_STRING);
 
         if (json_last_error() !== JSON_ERROR_NONE) {
             $template = 'Cannot decode JSON source: %s.';

@@ -4,31 +4,46 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Deserialization;
 
-use ReflectionNamedType;
-use ReflectionType;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\ResolverChain;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\ResolverFactory;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\DateTimeResolver;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\EnumResolver;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\ScalarCodecResolver;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\WrapperResolver;
 use TinyBlocks\Mapper\Internal\Engine;
-use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
+use TinyBlocks\Mapper\Internal\KeyPolicy;
+use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
-use TinyBlocks\Mapper\Internal\Source;
-use TinyBlocks\Mapper\IterableMappable;
-use TinyBlocks\Mapper\NamingStrategy;
+use TinyBlocks\Mapper\Internal\Metadata\Kind;
+use TinyBlocks\Mapper\Internal\Metadata\SourceKeys;
 
 final readonly class ValueReader
 {
-    private ResolverChain $chain;
+    private EnumResolver $enums;
+
+    private DateTimeResolver $dates;
+
+    private ScalarCodecResolver $codecs;
+
+    private ObjectReader $objects;
 
     private Hydrator $hydrator;
 
-    public function __construct(private Engine $engine, NamingStrategy $naming, bool $rejectUnknownKeys)
-    {
-        $this->chain = ResolverFactory::build(engine: $engine, reader: $this);
-        $this->hydrator = new Hydrator(
-            naming: $naming,
-            valueReader: $this,
-            rejectUnknownKeys: $rejectUnknownKeys
+    private WrapperResolver $wrappers;
+
+    public function __construct(
+        private Engine $engine,
+        private MappingRegistry $registry,
+        KeyPolicy $keyPolicy,
+        SourceKeys $sourceKeys
+    ) {
+        $this->enums = new EnumResolver();
+        $this->dates = new DateTimeResolver();
+        $this->codecs = new ScalarCodecResolver();
+        $this->hydrator = new Hydrator(keyPolicy: $keyPolicy, sourceKeys: $sourceKeys, valueReader: $this);
+        $this->wrappers = new WrapperResolver(reader: $this);
+        $this->objects = new ObjectReader(
+            hydrator: $this->hydrator,
+            collections: new CollectionReader(elementReader: new ElementReader(engine: $engine, valueReader: $this))
         );
     }
 
@@ -36,64 +51,37 @@ final readonly class ValueReader
     {
         $descriptor = Descriptors::of(type: $type);
 
-        if ($descriptor->hasScalarCodec()) {
-            return $this->chain->resolve(value: $source, descriptor: $descriptor);
-        }
-
-        $normalized = Source::normalize(source: $source);
-
-        if (is_a($type, IterableMappable::class, true)) {
-            return $this->buildIterable(source: $normalized, descriptor: $descriptor);
-        }
-
-        return $this->hydrator->build(source: $normalized, descriptor: $descriptor);
+        return $descriptor->scalarCodecs === []
+            ? $this->objects->read(source: $source, descriptor: $descriptor)
+            : $this->resolve(type: $type, value: $source);
     }
 
-    public function resolve(?ReflectionType $type, mixed $value): mixed
+    public function resolve(string $type, mixed $value): object
     {
-        if (!$type instanceof ReflectionNamedType) {
-            return $value;
-        }
-
-        if ($type->isBuiltin() || (is_null($value) && $type->allowsNull())) {
-            return $value;
-        }
-
-        return $this->resolveClass(class: $type->getName(), value: $value);
-    }
-
-    private function resolveClass(string $class, mixed $value): object
-    {
-        if ($value instanceof $class) {
+        if ($value instanceof $type) {
             return $value;
         }
 
         if (is_null($value)) {
             $template = 'Cannot resolve %s from null.';
 
-            throw new UnmappableSource(message: sprintf($template, $class));
+            throw new UnmappableSource(message: sprintf($template, $type));
         }
 
-        if ($this->engine->hasMapping(type: $class)) {
-            return $this->engine->read(type: $class, source: $value);
+        if (!is_null($this->registry->find(type: $type))) {
+            return $this->engine->read(type: $type, source: $value);
         }
 
-        return $this->chain->resolve(value: $value, descriptor: Descriptors::of(type: $class));
-    }
+        $descriptor = Descriptors::of(type: $type);
 
-    private function buildIterable(array $source, ClassDescriptor $descriptor): object
-    {
-        $type = $descriptor->type;
-        $elementType = $descriptor->elementType;
-
-        $elements = is_null($elementType)
-            ? $source
-            : array_map(
-                fn(mixed $element): object => $this->engine->read(type: $elementType, source: $element),
-                $source
-            );
-
-        return $type::createFrom(elements: $elements);
+        return match ($descriptor->kind) {
+            Kind::PURE_ENUM, Kind::BACKED_ENUM => $this->enums->resolve(value: $value, descriptor: $descriptor),
+            Kind::DATE_TIME                    => $this->dates->resolve(value: $value, descriptor: $descriptor),
+            Kind::SCALAR_CODEC                 => $this->codecs->resolve(value: $value, descriptor: $descriptor),
+            default                            => is_iterable($value)
+                ? $this->objects->read(source: $value, descriptor: $descriptor)
+                : $this->wrappers->resolve(value: $value, descriptor: $descriptor)
+        };
     }
 
     /**

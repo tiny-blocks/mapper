@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyBlocks\Mapper\Internal\Mappings\Layout;
+
+final readonly class LayoutPath
+{
+    private function __construct(private array $types, public array $segments)
+    {
+    }
+
+    public static function startingAt(string $type): LayoutPath
+    {
+        return new LayoutPath(types: [$type], segments: []);
+    }
+
+    public function key(): string
+    {
+        return implode('.', $this->segments);
+    }
+
+    public function goesThrough(string $type): bool
+    {
+        return in_array($type, $this->types, true);
+    }
+
+    public function appendingType(string $type): LayoutPath
+    {
+        return new LayoutPath(types: [...$this->types, $type], segments: $this->segments);
+    }
+
+    public function appendingSegment(string $segment): LayoutPath
+    {
+        return new LayoutPath(types: $this->types, segments: [...$this->segments, $segment]);
+    }
+}

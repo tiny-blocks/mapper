@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyBlocks\Mapper\Internal\Types;
+
+use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+
+final readonly class NullableType implements DeclaredType
+{
+    public function __construct(private DeclaredType $type)
+    {
+    }
+
+    public function resolve(mixed $value, ValueReader $reader): mixed
+    {
+        return is_null($value) ? null : $this->type->resolve(value: $value, reader: $reader);
+    }
+
+    public function className(): ?string
+    {
+        return $this->type->className();
+    }
+
+    public function reducesToScalar(string ...$visited): bool
+    {
+        return $this->type->reducesToScalar(...$visited);
+    }
+}

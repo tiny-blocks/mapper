@@ -11,6 +11,7 @@ use Test\TinyBlocks\Mapper\Models\Currency;
 use Test\TinyBlocks\Mapper\Models\Duplicate\Pix as DuplicatePix;
 use Test\TinyBlocks\Mapper\Models\PaymentMethod;
 use Test\TinyBlocks\Mapper\Models\Pix;
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase;
 use TinyBlocks\Mapper\Exceptions\UnexpectedKey;
 use TinyBlocks\Mapper\Mapper;
@@ -44,6 +45,21 @@ final class BuilderTest extends TestCase
 
         /** @Then a new mapper instance is returned */
         self::assertNotSame($base, $derived);
+    }
+
+    public function testOmittingThenOnlyTheGivenFieldsAreOmitted(): void
+    {
+        /** @Given a configuration */
+        $configuration = Configuration::default();
+
+        /** @When a field is omitted */
+        $derived = $configuration->omitting('password');
+
+        /** @Then the field is reported as omitted */
+        self::assertTrue($derived->omits(field: 'password'));
+
+        /** @And any other field is not */
+        self::assertFalse($derived->omits(field: 'email'));
     }
 
     public function testWithNamingThenLeavesTheOriginalUnchanged(): void

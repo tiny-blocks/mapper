@@ -6,6 +6,7 @@ namespace TinyBlocks\Mapper;
 
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\Json;
+use TinyBlocks\Mapper\Internal\KeyPolicy;
 
 /**
  * Maps objects to and from arrays and JSON without coupling the mapped class to the library.
@@ -20,24 +21,24 @@ final readonly class Mapper implements Serializer, Deserializer
 
     private function __construct(
         private array $mappings,
-        private NamingStrategy $namingStrategy,
-        private bool $rejectUnknownKeys
+        private KeyPolicy $keyPolicy,
+        private NamingStrategy $namingStrategy
     ) {
         $this->engine = Engine::for(
             mappings: $this->mappings,
             strategy: $this->namingStrategy,
-            rejectUnknownKeys: $this->rejectUnknownKeys
+            keyPolicy: $this->keyPolicy
         );
     }
 
     /**
-     * Creates an empty mapper with identity naming and lenient unknown keys.
+     * Creates an empty mapper with identity naming, lenient about unknown and missing keys.
      *
      * @return Mapper The new instance.
      */
     public static function create(): Mapper
     {
-        return new Mapper(mappings: [], namingStrategy: Identity::create(), rejectUnknownKeys: false);
+        return new Mapper(mappings: [], keyPolicy: KeyPolicy::lenient(), namingStrategy: Identity::create());
     }
 
     public function toJson(object $source, ?Configuration $configuration = null): string
@@ -67,8 +68,8 @@ final readonly class Mapper implements Serializer, Deserializer
     {
         return new Mapper(
             mappings: $this->mappings,
-            namingStrategy: $namingStrategy,
-            rejectUnknownKeys: $this->rejectUnknownKeys
+            keyPolicy: $this->keyPolicy,
+            namingStrategy: $namingStrategy
         );
     }
 
@@ -84,8 +85,8 @@ final readonly class Mapper implements Serializer, Deserializer
     {
         return new Mapper(
             mappings: [...$this->mappings, $type => $mapping],
-            namingStrategy: $this->namingStrategy,
-            rejectUnknownKeys: $this->rejectUnknownKeys
+            keyPolicy: $this->keyPolicy,
+            namingStrategy: $this->namingStrategy
         );
     }
 
@@ -110,12 +111,32 @@ final readonly class Mapper implements Serializer, Deserializer
     }
 
     /**
+     * Returns a copy that refuses a source without the key of a required property, instead of leaving it uninitialized.
+     *
+     * <p>A property is required when neither its promoted constructor parameter nor its declaration has a default.</p>
+     *
+     * @return Mapper The new instance.
+     */
+    public function rejectingMissingKeys(): Mapper
+    {
+        return new Mapper(
+            mappings: $this->mappings,
+            keyPolicy: $this->keyPolicy->rejectingMissing(),
+            namingStrategy: $this->namingStrategy
+        );
+    }
+
+    /**
      * Returns a copy that fails on source keys matching no property, instead of ignoring them.
      *
      * @return Mapper The new instance.
      */
     public function rejectingUnknownKeys(): Mapper
     {
-        return new Mapper(mappings: $this->mappings, namingStrategy: $this->namingStrategy, rejectUnknownKeys: true);
+        return new Mapper(
+            mappings: $this->mappings,
+            keyPolicy: $this->keyPolicy->rejectingUnknown(),
+            namingStrategy: $this->namingStrategy
+        );
     }
 }

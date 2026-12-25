@@ -37,9 +37,6 @@ parameters:
         # template type T. The forwarded value is always a valid class-string.
         - identifier: argument.templateType
           path: src/Internal/
-        # Reflection-driven hydration casts values typed as mixed into the property's declared scalar type.
-        - identifier: cast.string
-          path: src/Internal/
         # Reflection-driven mapping accesses offsets of sources whose runtime shape is mixed.
         - identifier: offsetAccess.invalidOffset
           path: src/Internal/
@@ -54,7 +51,7 @@ parameters:
         - identifier: property.nonObject
           path: src/Internal/Deserialization/Resolvers/ScalarCodecResolver.php
         - identifier: property.nonObject
-          path: src/Internal/Serialization/Encoders/ScalarCodecEncoder.php
+          path: src/Internal/Serialization/ValueWriter.php
         # Late static binding in the Refunds test fixture mirrors tiny-blocks/collection's extension-point shape.
         - identifier: new.static
           path: tests/Models/Refunds.php

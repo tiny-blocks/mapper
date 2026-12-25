@@ -12,14 +12,21 @@ use TinyBlocks\Mapper\Internal\Mappings\Layout\LayoutCodec;
 use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
 use TinyBlocks\Mapper\Internal\Mappings\SubtypeMapping;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
+use TinyBlocks\Mapper\Internal\Metadata\SourceKeys;
 use TinyBlocks\Mapper\Internal\Serialization\ValueWriter;
 use TinyBlocks\Mapper\NamingStrategy;
+use TypeError;
+use ValueError;
 
 final class Engine
 {
     private static ?Engine $identity = null;
 
+    private array $layouts = [];
+
     private readonly MappingRegistry $registry;
+
+    private readonly SourceKeys $sourceKeys;
 
     private readonly ValueReader $valueReader;
 
@@ -27,8 +34,11 @@ final class Engine
 
     private readonly FactoryInvoker $factoryInvoker;
 
-    public function __construct(array $mappings, private readonly NamingStrategy $strategy, bool $rejectUnknownKeys)
-    {
+    public function __construct(
+        array $mappings,
+        private readonly NamingStrategy $strategy,
+        private readonly KeyPolicy $keyPolicy
+    ) {
         foreach ($mappings as $registeredType => $mapping) {
             if ($mapping instanceof SubtypeMapping) {
                 $mapping->ensureCasesAreSubtypesOf(root: $registeredType);
@@ -36,22 +46,28 @@ final class Engine
         }
 
         $this->registry = new MappingRegistry(mappings: $mappings);
+        $this->sourceKeys = new SourceKeys(naming: $this->strategy);
         $this->valueReader = new ValueReader(
             engine: $this,
-            naming: $this->strategy,
-            rejectUnknownKeys: $rejectUnknownKeys
+            registry: $this->registry,
+            keyPolicy: $this->keyPolicy,
+            sourceKeys: $this->sourceKeys
         );
-        $this->valueWriter = new ValueWriter(engine: $this, naming: $this->strategy, registry: $this->registry);
+        $this->valueWriter = new ValueWriter(
+            engine: $this,
+            registry: $this->registry,
+            sourceKeys: $this->sourceKeys
+        );
         $this->factoryInvoker = new FactoryInvoker(naming: $this->strategy, valueReader: $this->valueReader);
     }
 
-    public static function for(array $mappings, NamingStrategy $strategy, bool $rejectUnknownKeys): Engine
+    public static function for(array $mappings, NamingStrategy $strategy, KeyPolicy $keyPolicy): Engine
     {
-        $isIdentity = $mappings === [] && $strategy instanceof Identity && !$rejectUnknownKeys;
+        $isIdentity = $mappings === [] && $strategy instanceof Identity && $keyPolicy->isLenient();
 
         return $isIdentity
             ? Engine::identity()
-            : new Engine(mappings: $mappings, strategy: $strategy, rejectUnknownKeys: $rejectUnknownKeys);
+            : new Engine(mappings: $mappings, strategy: $strategy, keyPolicy: $keyPolicy);
     }
 
     public static function identity(): Engine
@@ -59,31 +75,31 @@ final class Engine
         return Engine::$identity ??= new Engine(
             mappings: [],
             strategy: Identity::create(),
-            rejectUnknownKeys: false
+            keyPolicy: KeyPolicy::lenient()
         );
     }
 
     public function read(string $type, mixed $source): object
     {
-        $registered = $this->registry->find(type: $type);
+        $mapping = $this->registry->find(type: $type);
 
-        if (!is_null($registered)) {
-            return $registered->mapping->read(
-                source: $source,
-                context: new Context(
-                    engine: $this,
-                    targetType: $registered->registeredType,
-                    configuration: Configuration::default()
-                )
-            );
+        try {
+            return is_null($mapping)
+                ? $this->valueReader->read(type: $type, source: $source)
+                : $mapping->read(source: $source, context: Context::reading(type: $type, engine: $this));
+        } catch (TypeError | ValueError $failure) {
+            throw Refusal::ofType(type: $type)->causedBy(failure: $failure);
         }
-
-        return $this->valueReader->read(type: $type, source: $source);
     }
 
     public function write(mixed $value, Configuration $configuration): mixed
     {
         return $this->valueWriter->write(value: $value, configuration: $configuration);
+    }
+
+    public function registry(): MappingRegistry
+    {
+        return $this->registry;
     }
 
     public function strategy(): NamingStrategy
@@ -93,12 +109,18 @@ final class Engine
 
     public function arguments(string $type, array $paths, mixed $source): array
     {
-        return new LayoutCodec(paths: $paths)->arguments(
+        $layout = $this->layouts[serialize($paths)] ??= new LayoutCodec(paths: $paths);
+
+        return $layout->arguments(
             row: Source::normalize(source: $source),
-            type: $type,
-            naming: $this->strategy,
+            context: Context::reading(type: $type, engine: $this),
             valueReader: $this->valueReader
         );
+    }
+
+    public function keyPolicy(): KeyPolicy
+    {
+        return $this->keyPolicy;
     }
 
     public function serialize(object $subject, Configuration $configuration): mixed
@@ -106,9 +128,9 @@ final class Engine
         return $this->valueWriter->serialize(subject: $subject, configuration: $configuration);
     }
 
-    public function hasMapping(string $type): bool
+    public function sourceKeys(string $type): array
     {
-        return !is_null($this->registry->find(type: $type));
+        return $this->sourceKeys->of(descriptor: Descriptors::of(type: $type));
     }
 
     public function factoryRead(string $type, string $method, mixed $source): object

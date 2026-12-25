@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper;
 
+use TinyBlocks\Mapper\Exceptions\RecursiveLayout;
 use TinyBlocks\Mapper\Exceptions\UnexpectedKey;
 use TinyBlocks\Mapper\Exceptions\UnknownSubtype;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
@@ -35,13 +36,16 @@ interface Deserializer
      * <p>Each declared property of the type is resolved through the same pipeline as a full read, honoring
      * registered mappings, nested graphs, and the active naming strategy. A property is present in the result
      * only when at least one of its backing columns exists in the source. A present column holding
-     * <code>null</code> yields the property with a <code>null</code> value.</p>
+     * <code>null</code> yields the property with a <code>null</code> value. A column that belongs to no property is
+     * ignored, even by a mapper that rejects unknown keys.</p>
      *
      * @param class-string $type The type whose property shape drives the resolution.
      * @param array<string, string|JsonColumn> $paths Map of dot-notation graph path to a column name, or to a
      *                                                 {@see JsonColumn} for a column holding a JSON document.
      * @param string|iterable<int|string, mixed> $source The flat source row as a JSON string, an array, or an iterable.
      * @return array<string, mixed> The resolved values keyed by property name.
+     * @throws RecursiveLayout If a type expands into itself and the repeated path declares no column.
+     * @throws UnmappableSource If a column cannot be mapped to its property.
      */
     public function toProperties(string $type, array $paths, string|iterable $source): array;
 

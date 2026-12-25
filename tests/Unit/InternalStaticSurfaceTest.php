@@ -8,14 +8,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\ResolverFactory;
 use TinyBlocks\Mapper\Internal\Json;
 use TinyBlocks\Mapper\Internal\Metadata\DescriptorFactory;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\Properties;
-use TinyBlocks\Mapper\Internal\Metadata\ShapeAnalyzer;
-use TinyBlocks\Mapper\Internal\Serialization\Encoders\EncoderFactory;
+use TinyBlocks\Mapper\Internal\Metadata\ScalarCodecs;
 use TinyBlocks\Mapper\Internal\Source;
+use TinyBlocks\Mapper\Internal\Types\DeclaredTypes;
 
 final class InternalStaticSurfaceTest extends TestCase
 {
@@ -39,9 +38,8 @@ final class InternalStaticSurfaceTest extends TestCase
             'Source'            => [Source::class],
             'Properties'        => [Properties::class],
             'Descriptors'       => [Descriptors::class],
-            'ShapeAnalyzer'     => [ShapeAnalyzer::class],
-            'EncoderFactory'    => [EncoderFactory::class],
-            'ResolverFactory'   => [ResolverFactory::class],
+            'ScalarCodecs'      => [ScalarCodecs::class],
+            'DeclaredTypes'     => [DeclaredTypes::class],
             'DescriptorFactory' => [DescriptorFactory::class]
         ];
     }

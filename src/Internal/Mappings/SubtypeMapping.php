@@ -8,6 +8,7 @@ use Closure;
 use TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase;
 use TinyBlocks\Mapper\Exceptions\UnknownSubtype;
 use TinyBlocks\Mapper\Internal\Context;
+use TinyBlocks\Mapper\Internal\ReceivedValue;
 use TinyBlocks\Mapper\Internal\Source;
 use TinyBlocks\Mapper\Mapping;
 use TinyBlocks\Mapper\MappingContext;
@@ -32,17 +33,27 @@ final readonly class SubtypeMapping implements Mapping
 
             $template = 'No subtype case matches value "%s" for field "%s".';
 
-            throw new UnknownSubtype(message: sprintf($template, (string) $value, $this->field));
+            throw new UnknownSubtype(
+                message: sprintf($template, new ReceivedValue(value: $value)->toString(), $this->field)
+            );
         }
 
-        return $engineContext->reflectionRead(type: $concrete, source: $normalized);
+        $isDeclared = in_array($this->field, $engineContext->sourceKeys(type: $concrete), true);
+
+        return $engineContext->reflectionRead(
+            type: $concrete,
+            source: $isDeclared ? $normalized : array_diff_key($normalized, [$this->field => $value])
+        );
     }
 
     public function write(object $subject, MappingContext $context): mixed
     {
         $engineContext = Context::cast(context: $context);
         $serialized = $engineContext->reflectionWrite(subject: $subject);
-        $caseValue = array_find_key($this->cases, static fn(mixed $caseClass): bool => $subject instanceof $caseClass);
+        $exact = array_search($subject::class, $this->cases, true);
+        $caseValue = $exact === false
+            ? array_find_key($this->cases, static fn(mixed $caseClass): bool => $subject instanceof $caseClass)
+            : $exact;
 
         if (is_null($caseValue)) {
             $template = 'No subtype case matches concrete class %s for field "%s".';

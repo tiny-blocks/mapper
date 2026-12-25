@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyBlocks\Mapper\Internal\Deserialization;
+
+use ReflectionMethod;
+use ReflectionParameter;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use TinyBlocks\Mapper\NamingStrategy;
+
+final readonly class FactoryParameters
+{
+    private array $parameters;
+
+    private function __construct(private ReflectionMethod $factory, FactoryParameter ...$parameters)
+    {
+        $this->parameters = $parameters;
+    }
+
+    public static function of(ReflectionMethod $factory): FactoryParameters
+    {
+        return new FactoryParameters($factory, ...array_map(
+            static fn(ReflectionParameter $parameter): FactoryParameter => FactoryParameter::of(parameter: $parameter),
+            $factory->getParameters()
+        ));
+    }
+
+    public function invokeWith(array $arguments): object
+    {
+        return $this->factory->invokeArgs(null, $arguments);
+    }
+
+    public function argumentsFrom(NamingStrategy $naming, ValueReader $reader, mixed $source): array
+    {
+        if (count($this->parameters) === 1) {
+            return [$this->parameters[0]->resolve(value: $source, reader: $reader)];
+        }
+
+        if (!is_array($source)) {
+            $template = 'Factory with multiple parameters requires an array source, got %s.';
+
+            throw new UnmappableSource(message: sprintf($template, get_debug_type($source)));
+        }
+
+        $arguments = [];
+
+        foreach ($this->parameters as $parameter) {
+            $key = $naming->toSourceKey(propertyName: $parameter->name);
+            $arguments[$parameter->name] = array_key_exists($key, $source)
+                ? $parameter->resolve(value: $source[$key], reader: $reader)
+                : $parameter->defaultFor(key: $key);
+        }
+
+        return $arguments;
+    }
+}

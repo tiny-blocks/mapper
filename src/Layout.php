@@ -27,6 +27,9 @@ final class Layout
      * target type instead of reflection injection. The factory parameter names must match the target's property
      * names, and its parameters resolve through the same pipeline as a top-level {@see FactoryMethod} mapping.</p>
      *
+     * <p>A type that leads back to itself has no finite set of columns. Reading or writing it raises
+     * <code>RecursiveLayout</code> until the repeated path is declared.</p>
+     *
      * @param array<string, string|JsonColumn> $paths Map of dot-notation graph path to a column name, or to a
      *                                                 {@see JsonColumn} for a column holding a JSON document.
      * @param string|null $factory The name of the public static factory used to build the target, or null to inject
