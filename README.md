@@ -6,6 +6,7 @@
 * [Installation](#installation)
 * [How to use](#how-to-use)
     + [The Mapper service](#the-mapper-service)
+    + [Defaults and missing keys](#defaults-and-missing-keys)
     + [The Mappable trait](#the-mappable-trait)
     + [Polymorphic types with Subtype](#polymorphic-types-with-subtype)
     + [Flat rows with Layout](#flat-rows-with-layout)
@@ -41,6 +42,11 @@ prefer to map themselves. `Mappable` combines `Serializable` (render to array an
 the engine and collections are built internally, so a `Mappable` type exposes no engine-facing method. When a configured
 `Mapper` maps a `Mappable` value, the engine reflects it through the active naming, so nested children resolve through
 any registered mappings.
+
+**The mapper does not call the constructor of the target.** It builds objects through reflection, so a rule written in a
+constructor does not run on the source. That suits rows the application wrote itself. For data that comes from outside,
+such as an HTTP request, register a [factory](#factory-construction-with-factorymethod) for each type that guards an
+invariant, so that the type validates its own construction.
 
 ## Installation
 
@@ -113,8 +119,8 @@ $array = $mapper->toArray(source: $amount);
 $json = $mapper->toJson(source: $amount);
 ```
 
-`withNaming`, `withMapping`, and `rejectingUnknownKeys` return a new mapper each time. The original instance keeps its
-previous configuration.
+`withNaming`, `withMapping`, `rejectingMissingKeys`, and `rejectingUnknownKeys` return a new mapper each time. The
+original instance keeps its previous configuration.
 
 ```php
 <?php
@@ -132,6 +138,52 @@ $strict = Mapper::create()
 The mapper fulfills two service contracts: `Serializer` (`toArray`, `toJson`, and their `*OrNull` variants)
 and `Deserializer` (`toObject`, `toProperties`, `toObjectOrNull`). A consumer can type-hint the narrow contract it
 depends on instead of the concrete `Mapper`.
+
+### Defaults and missing keys
+
+A key that is absent from the source takes the default of the promoted constructor parameter, or the default the
+property declares. When a child class has a constructor of its own, the default that counts is the one that this
+constructor declares under the name of the inherited property. A present key always wins over the default, a null one
+included.
+
+A subscription with one required property and two optional ones.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+final readonly class Subscription
+{
+    public function __construct(public string $plan, public int $seats = 5, public ?string $coupon = null)
+    {
+    }
+}
+```
+
+By default, a required property without a key stays uninitialized, which allows a partial read. Reading that property
+later raises a native `Error`. `rejectingMissingKeys` refuses the source instead, and names the missing key.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use TinyBlocks\Mapper\Mapper;
+
+$mapper = Mapper::create()->rejectingMissingKeys();
+
+$subscription = $mapper->toObject(type: Subscription::class, source: ['plan' => 'pro']);
+# Subscription(plan: 'pro', seats: 5, coupon: null)
+
+try {
+    $mapper->toObject(type: Subscription::class, source: ['seats' => 9]);
+} catch (UnmappableSource $failure) {
+    $failure->getMessage();
+    # Missing source key "plan" while mapping Subscription.
+}
+```
 
 ### The Mappable trait
 
@@ -327,11 +379,19 @@ $studio = $mapper->toObject(
 The empty `paths` array means every column is derived from the property prefix. A non-empty array overrides specific
 leaves with a different column name.
 
+* A nested object whose property allows null is read as null when all of its columns are null or absent, as in the row
+  of a `LEFT JOIN` without a match. A null nested object is written as one null per column.
+* A nested type with a scalar form of its own, through `#[ScalarCodec]` or a registered `Codec`, takes a single column.
+* `Configuration::omitting` and `Configuration::omittingNulls` drop the columns of the properties they omit, and
+  `rejectingUnknownKeys` refuses a column that belongs to no property.
+* A type that leads back to itself has no finite set of columns, so the layout raises `RecursiveLayout` until the
+  repeated path is declared, usually with a `JsonColumn`.
+
 ### JSON columns with JsonColumn
 
 A `JsonColumn` marks a column as holding a JSON document. On read, the column is decoded and mapped onto the graph path.
-On write, the corresponding subgraph is encoded back into the column. Other declared paths combine freely with
-JSON-marked ones in the same `Layout::from(paths: [...])` call.
+On write, the corresponding subgraph is encoded back into the column, and a null one is written as null. Other declared
+paths combine freely with JSON-marked ones in the same `Layout::from(paths: [...])` call.
 
 A member identifier wraps a single scalar with a value accessor.
 
@@ -391,9 +451,10 @@ $owner = $mapper->toObject(type: Owner::class, source: ['member' => '{"value":"m
 
 PHP carries no runtime element type for a typed collection, so a collection implements `IterableMappable` and declares
 its element type with the `#[ElementType]` attribute. On read, the mapper maps each source element to that type and
-hands the built elements to `createFrom`. Absence of the attribute means passthrough: elements are kept as-is. On write,
-the collection is iterated and each element is serialized through the engine, so a mapping registered for the element
-type is honored on every element.
+hands the built elements to `createFrom`. The element type can be an object, an enum, a date, or a value object with a
+scalar form. Absence of the attribute means passthrough: elements are kept as-is. On write, the collection is iterated
+and each element is serialized through the engine, so a mapping registered for the element type is honored on every
+element.
 
 A refund row bound to a single amount.
 
@@ -650,7 +711,7 @@ reaches the scalar.
 
 A property reduces to a scalar when its type is a native scalar, a backed enum, a `DateTimeInterface`, a type annotated
 with `#[ScalarCodec]`, or, recursively, another single-property type whose own property reduces to a scalar. A pure enum
-reduces to its case name. A `Traversable` never reduces, and neither does an object with two nor more properties.
+reduces to its case name. A `Traversable` never reduces, and neither does an object with two or more properties.
 
 A priority label that wraps a backed enum and declares no mapping.
 
@@ -713,7 +774,7 @@ The serialized form of the single property follows the inner type.
 | A native scalar (int, float, string, bool).      | The scalar itself.                      |
 | A backed enum.                                   | The backing value.                      |
 | A pure enum.                                     | The case name.                          |
-| A `DateTimeInterface`.                           | The ISO 8601 string.                    |
+| A `DateTimeInterface`.                           | The ISO 8601 string, in seconds.        |
 | A type annotated with `#[ScalarCodec]`.          | The encoded scalar.                     |
 | A single-property type that reduces to a scalar. | The funneled inner scalar.              |
 | A `Traversable` collection.                      | A nested array under the property key.  |
@@ -748,7 +809,7 @@ final readonly class Organization
 }
 ```
 
-Without a mapping the wrapper collapses to its scalar; registered with `Structured` it keeps its object shape, follows
+Without a mapping the wrapper collapses to its scalar. Registered with `Structured` it keeps its object shape, follows
 the naming strategy, and rebuilds on read.
 
 ```php
@@ -834,7 +895,7 @@ $row = $mapper->toArray(source: $money);
 The factory parameter names must match the target's property names. Each parameter is resolved by its name under the
 active `NamingStrategy`, with scalar coercion and recursive mapping, honoring any registered mapping for nested types. A
 single-parameter factory is fed the scalar source directly. A multi-parameter factory is fed an array, so a top-level
-multi-parameter source must be an array, not a JSON string.
+multi-parameter source must be an array, not a JSON string. A parameter without a source key takes its default value.
 
 Writing is reflection over the instance's declared properties, not the inverse of the factory. A single-property object
 writes back to a scalar and a compound one to an array, so the round-trip is lossless only when the persisted form is
@@ -871,6 +932,11 @@ final readonly class Account
         $this->checksum = sprintf('%s:%d', $number, $balance);
     }
 
+    public static function of(string $number, int $balance): Account
+    {
+        return new Account(number: $number, balance: $balance);
+    }
+
     public function checksum(): string
     {
         return $this->checksum;
@@ -878,37 +944,47 @@ final readonly class Account
 }
 ```
 
-The mapper serializes the state and leaves the transient property out, and on read the type derives it again instead of
-taking it from the source.
+The mapper serializes the state and leaves the transient property out. Reflection does not run the constructor, so a
+type that derives a transient property is read through its factory, which computes the value again.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
+use TinyBlocks\Mapper\FactoryMethod;
 use TinyBlocks\Mapper\Mapper;
 
-$mapper = Mapper::create();
+$mapper = Mapper::create()->withMapping(type: Account::class, mapping: FactoryMethod::using(method: 'of'));
 
 # The transient checksum is absent from the serialized state.
 $row = $mapper->toArray(source: new Account(number: 'ac-1', balance: 500));
 # ['number' => 'ac-1', 'balance' => 500]
 
-# On read the checksum is not taken from the source, the constructor recomputes it.
+# On read the checksum is not taken from the source, the factory runs the constructor that computes it.
 $account = $mapper->toObject(type: Account::class, source: ['number' => 'ac-1', 'balance' => 500]);
 # $account->checksum() === 'ac-1:500'
 ```
 
 The attribute targets any property, including one declared on a trait. Because a transient property is dropped from the
-type descriptor, the type must construct itself without it: it belongs on infrastructure state the object derives or
-assigns on its own, not on a value the source is expected to provide.
+type descriptor, a read without a factory leaves it with the default the property declares, or uninitialized when there
+is none. It belongs on infrastructure state the object derives or assigns on its own, not on a value the source is
+expected to provide.
 
 ### Configuration and naming
 
 `Configuration` carries per-call output options. The default preserves keys, omits no fields, and keeps null-valued
-properties. `omitting` excludes properties from the output. `omittingNulls` drops every object property whose value is
-null, recursing into nested objects. `discardingKeys` reindexes iterable content with numeric keys, switching the
-underlying `KeyPreservation` from `PRESERVE` to `DISCARD`.
+properties. Each option returns a new configuration.
+
+| Option                     | Effect                                                                                    |
+|----------------------------|-------------------------------------------------------------------------------------------|
+| `omitting`                 | Excludes the named properties, at every depth: `omitting('id')` also drops nested ids.    |
+| `omittingNulls`            | Drops every object property whose value is null, at every depth.                          |
+| `discardingKeys`           | Reindexes iterable content with numeric keys.                                             |
+| `preservingMicroseconds`   | Writes dates with their microseconds. By default dates are written in seconds.            |
+
+A single-property type that collapses to its scalar has no key of its own in the output, so `omitting` reaches it
+through the property that holds it. A type that renders itself through a codec keeps its own date format.
 
 A profile with a name, an optional title, a creation timestamp, and a severity.
 
@@ -985,6 +1061,9 @@ $draft = $mapper->toObject(
 # The explicit null title is dropped, so the output is:
 # ['name' => 'Alice', 'createdAt' => '2026-01-01T00:00:00+00:00', 'severity' => 'HIGH']
 $withoutNulls = $mapper->toArray(source: $draft, configuration: Configuration::default()->omittingNulls());
+
+# The date keeps its microseconds: '2026-01-01T00:00:00.000000+00:00'.
+$precise = $mapper->toArray(source: $profile, configuration: Configuration::default()->preservingMicroseconds());
 ```
 
 `NamingStrategy` is the interface controlling how source keys translate to property names. `Identity` (the default)
@@ -993,20 +1072,39 @@ properties, and it also drives the prefix-derivation column names used by `Layou
 `NamingStrategy` directly, defining `toSourceKey` (a property name to its source key) and
 `derivedColumn` (the ordered property-path segments to a flat column name).
 
+`SnakeCase` splits a name where a lowercase letter or a digit meets an uppercase letter, so an acronym joins the word
+that follows it: `htmlParser` becomes `html_parser`, while `HTMLParser` becomes `htmlparser`.
+
 ```php
 Mapper::create()->withNaming(namingStrategy: SnakeCase::create());
 ```
 
 ### Exceptions
 
-The library raises four public exceptions, all under `TinyBlocks\Mapper\Exceptions`.
+The library raises five public exceptions, all under `TinyBlocks\Mapper\Exceptions`.
 
-| Exception            | Raised when                                                                              |
-|----------------------|------------------------------------------------------------------------------------------|
-| `UnmappableSource`   | The source value cannot be mapped to the requested type (malformed JSON, type mismatch). |
-| `UnknownSubtype`     | A `Subtype` value matches no case and no default factory is configured.                  |
-| `UnexpectedKey`      | A source key matches no property and the mapper was built with `rejectingUnknownKeys()`. |
-| `InvalidSubtypeCase` | A `Subtype` maps a case outside the registered type, or derives one value for two types. |
+| Exception            | Raised when                                                                                |
+|----------------------|--------------------------------------------------------------------------------------------|
+| `UnmappableSource`   | The source value cannot be mapped to the requested type (malformed JSON, type mismatch).   |
+| `UnknownSubtype`     | A `Subtype` value matches no case and no default factory is configured.                    |
+| `UnexpectedKey`      | A source key matches no property and the mapper was built with `rejectingUnknownKeys()`.   |
+| `RecursiveLayout`    | A `Layout` expands a type into itself and the repeated path has no declared column.        |
+| `InvalidSubtypeCase` | A `Subtype` maps a case outside the registered type, or derives one value for two types.   |
+
+`UnmappableSource` names the property, the factory parameter, or the collection element that was refused, and keeps the
+native failure, when there is one, as the previous exception. An exception raised by the code of the mapped type, such
+as a domain exception thrown by a factory or by a codec, reaches the caller unchanged.
+The messages carry types and received values for whoever reads the log, so they are not meant for the response of an
+API.
+
+Scalars are converted when nothing is lost, so `'42'` becomes the integer 42. A value that would be altered is refused:
+
+* A number with a fraction, such as `12.7`, for an integer.
+* Text that does not stand for a boolean. `1`, `true`, `on`, and `yes` are true. `0`, `false`, `off`, `no`, and the
+  empty text are false.
+* An empty date, or a date that does not exist, such as `2024-02-31`.
+
+An integer in a JSON document that exceeds the native range is read as text, so an identifier keeps all of its digits.
 
 ## License
 

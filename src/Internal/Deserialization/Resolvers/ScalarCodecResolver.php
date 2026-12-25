@@ -7,7 +7,7 @@ namespace TinyBlocks\Mapper\Internal\Deserialization\Resolvers;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 
-final readonly class ScalarCodecResolver implements Resolver
+final readonly class ScalarCodecResolver
 {
     public function resolve(mixed $value, ClassDescriptor $descriptor): object
     {
@@ -24,10 +24,5 @@ final readonly class ScalarCodecResolver implements Resolver
         }
 
         return $type::{$codec->decode}($value);
-    }
-
-    public function supports(mixed $value, ClassDescriptor $descriptor): bool
-    {
-        return $descriptor->hasScalarCodec();
     }
 }

@@ -14,18 +14,16 @@ final class Source
 
     public static function normalize(mixed $source): array
     {
-        if (is_string($source)) {
-            $decoded = Json::decode(payload: $source);
+        $entries = is_string($source) ? Json::decode(payload: $source) : $source;
 
-            if (!is_array($decoded)) {
-                $template = 'Decoded JSON is not an array, got %s.';
-
-                throw new UnmappableSource(message: sprintf($template, get_debug_type($decoded)));
-            }
-
-            return $decoded;
+        if (is_iterable($entries)) {
+            return is_array($entries) ? $entries : iterator_to_array($entries);
         }
 
-        return is_array($source) ? $source : iterator_to_array($source);
+        $template = is_string($source)
+            ? 'Decoded JSON is not an array, got %s.'
+            : 'Source is neither a JSON string nor an iterable, got %s.';
+
+        throw new UnmappableSource(message: sprintf($template, get_debug_type($entries)));
     }
 }

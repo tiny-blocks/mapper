@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper;
 
+use DateTimeInterface;
+use TinyBlocks\Mapper\Internal\DatePrecision;
+
 /**
- * Per-call serialization options: key preservation, omitted fields, and null omission.
+ * Per-call serialization options: key preservation, omitted fields, null omission, and date precision.
  */
 final readonly class Configuration
 {
     private function __construct(
+        private DatePrecision $datePrecision,
         private array $omittedFields,
         private KeyPreservation $keyPreservation,
         private NullPreservation $nullPreservation
@@ -17,13 +21,14 @@ final readonly class Configuration
     }
 
     /**
-     * Creates the default configuration: keys preserved, nothing omitted, null-valued properties kept.
+     * Creates the default configuration: keys preserved, nothing omitted, nulls kept, dates written in seconds.
      *
      * @return Configuration The default instance.
      */
     public static function default(): Configuration
     {
         return new Configuration(
+            datePrecision: DatePrecision::SECONDS,
             omittedFields: [],
             keyPreservation: KeyPreservation::PRESERVE,
             nullPreservation: NullPreservation::KEEP
@@ -38,11 +43,13 @@ final readonly class Configuration
      */
     public function omits(string $field): bool
     {
-        return in_array($field, $this->omittedFields, true);
+        return array_key_exists($field, $this->omittedFields);
     }
 
     /**
      * Returns a copy that omits the given properties from serialization.
+     *
+     * <p>A name applies at every depth: it also drops the property of that name from nested objects.</p>
      *
      * @param string ...$fields The property names to exclude from the output.
      * @return Configuration The new instance.
@@ -50,10 +57,22 @@ final readonly class Configuration
     public function omitting(string ...$fields): Configuration
     {
         return new Configuration(
-            omittedFields: [...$this->omittedFields, ...$fields],
+            datePrecision: $this->datePrecision,
+            omittedFields: [...$this->omittedFields, ...array_fill_keys($fields, true)],
             keyPreservation: $this->keyPreservation,
             nullPreservation: $this->nullPreservation
         );
+    }
+
+    /**
+     * Returns the given date as an ISO 8601 string, in the configured precision.
+     *
+     * @param DateTimeInterface $date The date to write.
+     * @return string The date with its offset, in seconds or in microseconds.
+     */
+    public function formatDate(DateTimeInterface $date): string
+    {
+        return $date->format($this->datePrecision->format());
     }
 
     /**
@@ -78,6 +97,18 @@ final readonly class Configuration
     }
 
     /**
+     * Returns the given map of fields without the omitted ones.
+     *
+     * @template TValue
+     * @param array<string, TValue> $fields The candidate fields, keyed by property name.
+     * @return array<string, TValue> The fields that are serialized.
+     */
+    public function retainFields(array $fields): array
+    {
+        return $this->omittedFields === [] ? $fields : array_diff_key($fields, $this->omittedFields);
+    }
+
+    /**
      * Returns a copy that omits properties whose value is null from serialization.
      *
      * @return Configuration The new instance.
@@ -85,6 +116,7 @@ final readonly class Configuration
     public function omittingNulls(): Configuration
     {
         return new Configuration(
+            datePrecision: $this->datePrecision,
             omittedFields: $this->omittedFields,
             keyPreservation: $this->keyPreservation,
             nullPreservation: NullPreservation::OMIT
@@ -99,8 +131,24 @@ final readonly class Configuration
     public function discardingKeys(): Configuration
     {
         return new Configuration(
+            datePrecision: $this->datePrecision,
             omittedFields: $this->omittedFields,
             keyPreservation: KeyPreservation::DISCARD,
+            nullPreservation: $this->nullPreservation
+        );
+    }
+
+    /**
+     * Returns a copy that writes dates with their microseconds, such as <code>2026-01-01T10:00:00.123456+00:00</code>.
+     *
+     * @return Configuration The new instance.
+     */
+    public function preservingMicroseconds(): Configuration
+    {
+        return new Configuration(
+            datePrecision: DatePrecision::MICROSECONDS,
+            omittedFields: $this->omittedFields,
+            keyPreservation: $this->keyPreservation,
             nullPreservation: $this->nullPreservation
         );
     }

@@ -14,42 +14,31 @@ final class Properties
     {
     }
 
-    private static function mergeFrom(array $collected, ReflectionClass $reflection): array
+    public static function singleOf(string $type): ?DeclaredProperty
     {
-        foreach ($reflection->getProperties() as $property) {
-            $name = $property->getName();
+        $declared = Properties::declaredBy(type: $type);
 
-            if (!Properties::isEligible(property: $property)) {
-                continue;
-            }
-
-            if (array_key_exists($name, $collected)) {
-                continue;
-            }
-
-            $collected[$name] = $property;
-        }
-
-        return $collected;
+        return count($declared) === 1 ? array_first($declared) : null;
     }
 
-    private static function isEligible(ReflectionProperty $property): bool
+    public static function declaredBy(string $type): array
     {
-        return !$property->isStatic() && $property->getAttributes(Transient::class) === [];
-    }
-
-    public static function collectDeclared(?ReflectionClass $reflection): array
-    {
-        if (is_null($reflection)) {
+        if (!class_exists($type)) {
             return [];
         }
 
         $collected = [];
-        $current = $reflection;
+        $constructor = new ReflectionClass(objectOrClass: $type)->getConstructor();
+        $isMapped = static fn(ReflectionProperty $property): bool => !$property->isStatic()
+            && $property->getAttributes(Transient::class) === [];
 
-        while ($current !== false) {
-            $collected = Properties::mergeFrom(collected: $collected, reflection: $current);
-            $current = $current->getParentClass();
+        foreach ([$type, ...class_parents($type)] as $class) {
+            foreach (array_filter(new ReflectionClass($class)->getProperties(), $isMapped) as $property) {
+                $collected[$property->getName()] ??= DeclaredProperty::from(
+                    property: $property,
+                    constructor: $constructor
+                );
+            }
         }
 
         return $collected;

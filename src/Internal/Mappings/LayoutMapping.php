@@ -24,7 +24,7 @@ final readonly class LayoutMapping implements Mapping
         $engineContext = Context::cast(context: $context);
         $normalized = Source::normalize(source: $source);
         $targetType = $engineContext->targetType();
-        $nested = $this->codec->decode(row: $normalized, type: $targetType, naming: $engineContext->naming());
+        $nested = $this->codec->decode(row: $normalized, context: $engineContext);
 
         return is_null($this->factory)
             ? $engineContext->reflectionRead(type: $targetType, source: $nested)
@@ -33,14 +33,6 @@ final readonly class LayoutMapping implements Mapping
 
     public function write(object $subject, MappingContext $context): mixed
     {
-        $engineContext = Context::cast(context: $context);
-        $targetType = $engineContext->targetType();
-
-        return $this->codec->encode(
-            type: $targetType,
-            naming: $engineContext->naming(),
-            context: $engineContext,
-            instance: $subject
-        );
+        return $this->codec->encode(context: Context::cast(context: $context), instance: $subject);
     }
 }

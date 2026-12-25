@@ -4,31 +4,54 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Metadata;
 
+use Error;
 use ReflectionClass;
-use ReflectionProperty;
+use ReflectionException;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use TinyBlocks\Mapper\IterableMappable;
 
 final readonly class ClassDescriptor
 {
     public function __construct(
         public Kind $kind,
         public string $type,
+        public array $cases,
         public ?ReflectionClass $reflection,
         public ?string $elementType,
         public array $scalarCodecs,
-        public bool $isDecomposable,
-        public ?ReflectionProperty $singleProperty,
+        public ?DeclaredProperty $singleProperty,
         public array $declaredProperties,
-        public bool $isReducibleToScalar
+        public array $hydratedProperties
     ) {
     }
 
     public function newInstance(): object
     {
-        return $this->reflection->newInstanceWithoutConstructor();
+        if (is_null($this->reflection)) {
+            $template = 'Cannot build an instance of %s: it is not a class.';
+
+            throw new UnmappableSource(message: sprintf($template, $this->type));
+        }
+
+        try {
+            return $this->reflection->newInstanceWithoutConstructor();
+        } catch (Error | ReflectionException $failure) {
+            $template = 'Cannot build an instance of %s: %s.';
+
+            throw new UnmappableSource(
+                message: sprintf($template, $this->type, $failure->getMessage()),
+                previous: $failure
+            );
+        }
     }
 
-    public function hasScalarCodec(): bool
+    public function isCollection(): bool
     {
-        return $this->scalarCodecs !== [];
+        return is_a($this->type, IterableMappable::class, true);
+    }
+
+    public function isDecomposable(): bool
+    {
+        return $this->kind === Kind::OBJECT && $this->declaredProperties !== [];
     }
 }
