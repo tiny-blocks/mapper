@@ -11,19 +11,30 @@ use TinyBlocks\Mapper\NamingStrategy;
 
 final readonly class FactoryParameters
 {
+    private array $keys;
+
     private array $parameters;
 
     private function __construct(private ReflectionMethod $factory, FactoryParameter ...$parameters)
     {
+        $this->keys = array_map(static fn(FactoryParameter $parameter): string => $parameter->key, $parameters);
         $this->parameters = $parameters;
     }
 
-    public static function of(ReflectionMethod $factory): FactoryParameters
+    public static function of(NamingStrategy $naming, ReflectionMethod $factory): FactoryParameters
     {
         return new FactoryParameters($factory, ...array_map(
-            static fn(ReflectionParameter $parameter): FactoryParameter => FactoryParameter::of(parameter: $parameter),
+            static fn(ReflectionParameter $parameter): FactoryParameter => FactoryParameter::of(
+                naming: $naming,
+                parameter: $parameter
+            ),
             $factory->getParameters()
         ));
+    }
+
+    public function knownKeys(array $propertyKeys): array
+    {
+        return [...$propertyKeys, ...$this->keys];
     }
 
     public function invokeWith(array $arguments): object
@@ -31,9 +42,9 @@ final readonly class FactoryParameters
         return $this->factory->invokeArgs(null, $arguments);
     }
 
-    public function argumentsFrom(NamingStrategy $naming, ValueReader $reader, mixed $source): array
+    public function argumentsFrom(ValueReader $reader, mixed $source): array
     {
-        if (count($this->parameters) === 1) {
+        if ($this->takesWholeSource()) {
             return [$this->parameters[0]->resolve(value: $source, reader: $reader)];
         }
 
@@ -43,7 +54,7 @@ final readonly class FactoryParameters
             throw new UnmappableSource(message: sprintf($template, get_debug_type($source)));
         }
 
-        return $this->namedArguments(naming: $naming, reader: $reader, source: $source);
+        return $this->namedArguments(reader: $reader, source: $source);
     }
 
     public function soleArguments(string $key, ValueReader $reader, array $source): array
@@ -61,17 +72,21 @@ final readonly class FactoryParameters
             : [$parameter->defaultFor(key: $key)];
     }
 
-    public function namedArguments(NamingStrategy $naming, ValueReader $reader, array $source): array
+    public function namedArguments(ValueReader $reader, array $source): array
     {
         $arguments = [];
 
         foreach ($this->parameters as $parameter) {
-            $key = $naming->toSourceKey(propertyName: $parameter->name);
-            $arguments[$parameter->name] = array_key_exists($key, $source)
-                ? $parameter->resolve(value: $source[$key], reader: $reader)
-                : $parameter->defaultFor(key: $key);
+            $arguments[$parameter->name] = array_key_exists($parameter->key, $source)
+                ? $parameter->resolve(value: $source[$parameter->key], reader: $reader)
+                : $parameter->defaultFor(key: $parameter->key);
         }
 
         return $arguments;
+    }
+
+    public function takesWholeSource(): bool
+    {
+        return count($this->parameters) === 1;
     }
 }

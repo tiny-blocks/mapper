@@ -9,19 +9,22 @@ use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\Refusal;
 use TinyBlocks\Mapper\Internal\Types\DeclaredType;
 use TinyBlocks\Mapper\Internal\Types\DeclaredTypes;
+use TinyBlocks\Mapper\NamingStrategy;
 
 final readonly class FactoryParameter
 {
     private function __construct(
+        public string $key,
         public string $name,
         private DeclaredType $type,
         private ReflectionParameter $parameter
     ) {
     }
 
-    public static function of(ReflectionParameter $parameter): FactoryParameter
+    public static function of(NamingStrategy $naming, ReflectionParameter $parameter): FactoryParameter
     {
         return new FactoryParameter(
+            key: $naming->toSourceKey(propertyName: $parameter->getName()),
             name: $parameter->getName(),
             type: DeclaredTypes::of(type: $parameter->getType()),
             parameter: $parameter

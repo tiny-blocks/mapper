@@ -200,7 +200,8 @@ $mapper->rejectingMissingKeys()->toObject(type: Money::class, source: ['cents' =
 
 #### rejectingUnknownKeys
 
-Refuses a source with a key that matches no property. By default, such a key is ignored.
+Refuses a source with a key that matches no property and that no parameter of the [factory](#validating) of the type
+reads. By default, such a key is ignored.
 
 ```php
 $source = ['cents' => 500, 'currency' => 'BRL', 'admin' => true];
@@ -208,8 +209,8 @@ $mapper->rejectingUnknownKeys()->toObject(type: Money::class, source: $source);
 # Raises UnexpectedKey: Unknown source key "admin" while mapping Money.
 ```
 
-Raises `TinyBlocks\Mapper\Exceptions\UnexpectedKey`. A type built by a [FactoryMethod](#factorymethod) is not checked,
-so its unknown keys are ignored.
+Raises `TinyBlocks\Mapper\Exceptions\UnexpectedKey`. A [FactoryMethod](#factorymethod) with one parameter takes the
+whole source as its value, so no key of that source is unknown.
 
 ### Writing
 
