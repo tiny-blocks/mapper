@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal\Types;
 
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\Kind;
 use TinyBlocks\Mapper\Internal\Metadata\Properties;
+use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
 final readonly class ClassType implements DeclaredType
 {
     public function __construct(private string $class)
     {
+    }
+
+    public function form(): ValueForm
+    {
+        return Descriptors::of(type: $this->class)->form;
     }
 
     public function resolve(mixed $value, ValueReader $reader): object

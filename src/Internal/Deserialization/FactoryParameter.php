@@ -28,6 +28,26 @@ final readonly class FactoryParameter
         );
     }
 
+    public function spread(mixed $value, ValueReader $reader): array
+    {
+        if (!$this->parameter->isVariadic()) {
+            return [$this->resolve(value: $value, reader: $reader)];
+        }
+
+        $elements = is_iterable($value) ? iterator_to_array($value) : null;
+
+        if (is_null($elements) || !array_is_list($elements)) {
+            $template = 'Factory parameter "%s" is variadic and requires a list, got %s.';
+
+            throw new UnmappableSource(message: sprintf($template, $this->name, get_debug_type($value)));
+        }
+
+        return array_map(
+            fn(mixed $element): mixed => $this->resolve(value: $element, reader: $reader),
+            $elements
+        );
+    }
+
     public function resolve(mixed $value, ValueReader $reader): mixed
     {
         try {

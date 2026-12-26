@@ -8,7 +8,7 @@ use TinyBlocks\Mapper\Internal\KeyPolicy;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 use TinyBlocks\Mapper\Internal\Metadata\SourceKeys;
 
-final readonly class Hydrator
+final readonly class Hydrator implements ObjectBuilder
 {
     public function __construct(
         private KeyPolicy $keyPolicy,
@@ -17,7 +17,15 @@ final readonly class Hydrator
     ) {
     }
 
-    public function build(array $source, ClassDescriptor $descriptor): object
+    public function fromValue(mixed $value, ClassDescriptor $descriptor): object
+    {
+        $instance = $descriptor->newInstance();
+        $descriptor->singleProperty->assign(value: $value, reader: $this->valueReader, instance: $instance);
+
+        return $instance;
+    }
+
+    public function fromEntries(array $source, ClassDescriptor $descriptor): object
     {
         $keys = $this->sourceKeys->of(descriptor: $descriptor);
         $instance = $descriptor->newInstance();
@@ -35,7 +43,7 @@ final readonly class Hydrator
                 continue;
             }
 
-            $this->keyPolicy->missingKeys->report(key: $key, type: $descriptor->type);
+            $this->keyPolicy->missingKeysOf(kind: $descriptor->kind)->report(key: $key, type: $descriptor->type);
         }
 
         $this->keyPolicy->unknownKeys->report(keys: $keys, type: $descriptor->type, source: $source);

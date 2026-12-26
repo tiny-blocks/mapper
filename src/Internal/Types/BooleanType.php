@@ -6,9 +6,15 @@ namespace TinyBlocks\Mapper\Internal\Types;
 
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
 final readonly class BooleanType implements DeclaredType
 {
+    public function form(): ValueForm
+    {
+        return ValueForm::SCALAR;
+    }
+
     public function resolve(mixed $value, ValueReader $reader): mixed
     {
         if (!is_string($value)) {

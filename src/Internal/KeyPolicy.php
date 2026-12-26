@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal;
 
+use TinyBlocks\Mapper\Internal\Metadata\Kind;
+
 final readonly class KeyPolicy
 {
     private function __construct(public MissingKeys $missingKeys, public UnknownKeys $unknownKeys)
@@ -18,6 +20,11 @@ final readonly class KeyPolicy
     public function isLenient(): bool
     {
         return $this->missingKeys === MissingKeys::ACCEPT && $this->unknownKeys === UnknownKeys::ACCEPT;
+    }
+
+    public function missingKeysOf(Kind $kind): MissingKeys
+    {
+        return $kind === Kind::WRAPPER ? MissingKeys::REJECT : $this->missingKeys;
     }
 
     public function rejectingMissing(): KeyPolicy

@@ -6,12 +6,20 @@ namespace TinyBlocks\Mapper\Internal\Types;
 
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
 /**
  * Type declared by a property or by a factory parameter.
  */
 interface DeclaredType
 {
+    /**
+     * Returns the form in which a value of the declared type is written.
+     *
+     * @return ValueForm The written form.
+     */
+    public function form(): ValueForm;
+
     /**
      * Resolves a source value into a value of the declared type.
      *

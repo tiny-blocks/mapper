@@ -13,9 +13,11 @@ use TinyBlocks\Mapper\IterableMappable;
 final readonly class ClassDescriptor
 {
     public function __construct(
+        public ValueForm $form,
         public Kind $kind,
         public string $type,
         public array $cases,
+        public ?string $factory,
         public ?ReflectionClass $reflection,
         public ?string $elementType,
         public array $scalarCodecs,
@@ -23,6 +25,19 @@ final readonly class ClassDescriptor
         public array $declaredProperties,
         public array $hydratedProperties
     ) {
+    }
+
+    public function open(array $source): mixed
+    {
+        return $this->form->open(type: $this->type, source: $source);
+    }
+
+    public function isOptional(): bool
+    {
+        return array_all(
+            $this->hydratedProperties,
+            static fn(DeclaredProperty $property): bool => $property->isOptional()
+        );
     }
 
     public function newInstance(): object

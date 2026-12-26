@@ -47,6 +47,11 @@ final readonly class DeclaredProperty
         );
     }
 
+    public function form(): ValueForm
+    {
+        return $this->isComputed() ? ValueForm::COMPUTED : $this->type->form();
+    }
+
     public function assign(mixed $value, ValueReader $reader, object $instance): void
     {
         try {
