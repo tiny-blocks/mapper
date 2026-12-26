@@ -43,6 +43,26 @@ final readonly class FactoryParameters
             throw new UnmappableSource(message: sprintf($template, get_debug_type($source)));
         }
 
+        return $this->namedArguments(naming: $naming, reader: $reader, source: $source);
+    }
+
+    public function soleArguments(string $key, ValueReader $reader, array $source): array
+    {
+        $parameter = ($this->parameters[0] ?? null);
+
+        if (is_null($parameter)) {
+            $template = 'Factory "%s" has no parameter to receive the source key "%s".';
+
+            throw new UnmappableSource(message: sprintf($template, $this->factory->getName(), $key));
+        }
+
+        return array_key_exists($key, $source)
+            ? $parameter->spread(value: $source[$key], reader: $reader)
+            : [$parameter->defaultFor(key: $key)];
+    }
+
+    public function namedArguments(NamingStrategy $naming, ValueReader $reader, array $source): array
+    {
         $arguments = [];
 
         foreach ($this->parameters as $parameter) {

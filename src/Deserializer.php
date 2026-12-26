@@ -18,7 +18,9 @@ interface Deserializer
      * Maps the source into an instance of the given type.
      *
      * <p>The source is an array, a JSON string, or any iterable. Resolution order for the type: a registered
-     * {@see Mapping}, then {@see IterableMappable} element mapping, then reflection.</p>
+     * {@see Mapping}, then {@see ScalarCodec}, then {@see IterableMappable} element mapping, then {@see Factory}, then
+     * reflection. An object that is written as a scalar is read back from the list with one element that
+     * {@see Serializer::toArray()} returns for it.</p>
      *
      * @template T of object
      * @param class-string<T> $type The target type to build.
@@ -33,11 +35,14 @@ interface Deserializer
     /**
      * Resolves the source into a property-keyed map of built values, without instantiating the type.
      *
-     * <p>Each declared property of the type is resolved through the same pipeline as a full read, honoring
-     * registered mappings, nested graphs, and the active naming strategy. A property is present in the result
-     * only when at least one of its backing columns exists in the source. A present column holding
-     * <code>null</code> yields the property with a <code>null</code> value. A column that belongs to no property is
-     * ignored, even by a mapper that rejects unknown keys.</p>
+     * <p>A property typed as a class is built as in a full read, honoring registered mappings, nested graphs, and the
+     * active naming strategy. A scalar keeps the type it has in the source, so the text <code>'90'</code> stays a text
+     * for an integer property. Only a boolean text is converted, and an integer property refuses a number with a
+     * fraction.</p>
+     *
+     * <p>A property is present in the result only when at least one of its backing columns exists in the source. A
+     * present column holding <code>null</code> yields the property with a <code>null</code> value. A column that
+     * belongs to no property is ignored, even by a mapper that rejects unknown keys.</p>
      *
      * @param class-string $type The type whose property shape drives the resolution.
      * @param array<string, string|JsonColumn> $paths Map of dot-notation graph path to a column name, or to a

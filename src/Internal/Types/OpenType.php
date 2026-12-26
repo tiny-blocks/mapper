@@ -5,9 +5,19 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal\Types;
 
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
 final readonly class OpenType implements DeclaredType
 {
+    public function __construct(private ValueForm $form)
+    {
+    }
+
+    public function form(): ValueForm
+    {
+        return $this->form;
+    }
+
     public function resolve(mixed $value, ValueReader $reader): mixed
     {
         return $value;

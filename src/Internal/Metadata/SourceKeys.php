@@ -21,4 +21,9 @@ final class SourceKeys
             $descriptor->declaredProperties
         );
     }
+
+    public function firstOf(ClassDescriptor $descriptor): string
+    {
+        return (array_first($this->of(descriptor: $descriptor)) ?? '');
+    }
 }

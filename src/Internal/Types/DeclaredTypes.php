@@ -6,6 +6,7 @@ namespace TinyBlocks\Mapper\Internal\Types;
 
 use ReflectionNamedType;
 use ReflectionType;
+use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
 final class DeclaredTypes
 {
@@ -16,14 +17,14 @@ final class DeclaredTypes
     public static function of(?ReflectionType $type): DeclaredType
     {
         if (!$type instanceof ReflectionNamedType) {
-            return new OpenType();
+            return new OpenType(form: ValueForm::of(type: $type));
         }
 
         $name = $type->getName();
         $declared = match (true) {
             $name === 'int'    => new IntegerType(),
             $name === 'bool'   => new BooleanType(),
-            $type->isBuiltin() => new BuiltinType(),
+            $type->isBuiltin() => new BuiltinType(form: ValueForm::of(type: $type)),
             default            => new ClassType(class: $name)
         };
 

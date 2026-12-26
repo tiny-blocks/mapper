@@ -5,23 +5,51 @@
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
-    + [Mapping an object](#mapping-an-object)
-    + [Validating through a factory](#validating-through-a-factory)
-    + [Requiring and restricting keys](#requiring-and-restricting-keys)
-    + [Naming the source keys](#naming-the-source-keys)
-    + [Configuring the output](#configuring-the-output)
-    + [Ignoring a property](#ignoring-a-property)
-    + [Single-property objects](#single-property-objects)
-    + [Custom scalar forms](#custom-scalar-forms)
+    + [Reading](#reading)
+        - [toObject](#toobject)
+        - [toObjectOrNull](#toobjectornull)
+        - [Missing keys](#missing-keys)
+        - [rejectingMissingKeys](#rejectingmissingkeys)
+        - [rejectingUnknownKeys](#rejectingunknownkeys)
+    + [Writing](#writing)
+        - [toArray and toJson](#toarray-and-tojson)
+        - [toArrayOrNull and toJsonOrNull](#toarrayornull-and-tojsonornull)
+        - [omitting](#omitting)
+        - [omittingNulls](#omittingnulls)
+        - [discardingKeys](#discardingkeys)
+        - [preservingMicroseconds](#preservingmicroseconds)
+        - [Reading a Configuration](#reading-a-configuration)
+        - [Transient](#transient)
+    + [Naming keys](#naming-keys)
+        - [withNaming](#withnaming)
+        - [NamingStrategy](#namingstrategy)
+    + [Validating](#validating)
+        - [FactoryMethod](#factorymethod)
+        - [Factory](#factory)
+    + [Value objects](#value-objects)
+        - [Single-property objects](#single-property-objects)
+        - [Structured](#structured)
         - [Codec](#codec)
         - [ScalarCodec](#scalarcodec)
     + [Polymorphic types](#polymorphic-types)
-    + [Typed collections](#typed-collections)
-    + [Flat database rows](#flat-database-rows)
-        - [Renamed and JSON columns](#renamed-and-json-columns)
-    + [Objects that map themselves](#objects-that-map-themselves)
-    + [Writing a mapping](#writing-a-mapping)
-    + [Handling failures](#handling-failures)
+        - [Subtype](#subtype)
+    + [Collections](#collections)
+        - [IterableMappable](#iterablemappable)
+        - [ElementType](#elementtype)
+        - [Other iterables](#other-iterables)
+    + [Flat rows](#flat-rows)
+        - [Layout](#layout)
+        - [paths](#paths)
+        - [JsonColumn](#jsoncolumn)
+        - [Layout with a factory](#layout-with-a-factory)
+        - [toProperties](#toproperties)
+    + [Custom mappings](#custom-mappings)
+        - [withMapping](#withmapping)
+        - [Mapping](#mapping)
+        - [MappingContext](#mappingcontext)
+    + [Integrating](#integrating)
+        - [Serializer and Deserializer](#serializer-and-deserializer)
+        - [Mappable](#mappable)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -29,12 +57,12 @@
 ## Overview
 
 Maps PHP objects to and from arrays, JSON, and iterables. It handles nested objects, enums, dates, value objects, and
-typed collections, and it reads and writes flat database rows. The mapped classes need no interface, trait, or
-attribute of the library.
+typed collections, and it reads and writes flat database rows. The mapped classes need no interface, trait, or attribute
+of the library.
 
 **The mapper does not call the constructor of the target.** It fills the properties through reflection, so a rule
-written in a constructor does not run. For data that comes from outside, such as an HTTP request, register a
-[factory](#validating-through-a-factory) for each type that guards a rule.
+written in a constructor does not run. For data that comes from outside, such as an HTTP request, give each type that
+guards a rule a [factory](#validating).
 
 ## Installation
 
@@ -44,17 +72,17 @@ composer require tiny-blocks/mapper
 
 ## How to use
 
-### Mapping an object
-
-`Mapper::create()` returns an immutable mapper. `toObject` builds an object from an array, a JSON object, or any
-iterable, and `toArray` and `toJson` write it back.
+`Mapper::create()` returns an immutable mapper. Each method that configures it returns a new one, so an instance can be
+shared.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
+use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Mapper\SnakeCase;
 
 enum Currency: string
 {
@@ -71,189 +99,218 @@ final readonly class Money
 
 final readonly class Order
 {
-    public function __construct(public string $id, public Money $total, public DateTimeImmutable $placedAt)
-    {
-    }
-}
-
-$mapper = Mapper::create();
-
-$order = $mapper->toObject(type: Order::class, source: [
-    'id'       => 'ord-1',
-    'total'    => ['cents' => 500, 'currency' => 'BRL'],
-    'placedAt' => '2026-01-01T10:00:00+00:00'
-]);
-
-$order->total->currency; # Currency::BRL
-$mapper->toJson(source: $order);
-# {"id":"ord-1","total":{"cents":500,"currency":"BRL"},"placedAt":"2026-01-01T10:00:00+00:00"}
-```
-
-Backed enums are written as their value, pure enums as their case name, and dates as ISO 8601 text in seconds.
-
-A service can depend on `Serializer` or `Deserializer`, the two interfaces that `Mapper` implements.
-
-| Interface      | Methods                                              |
-|----------------|------------------------------------------------------|
-| `Serializer`   | `toArray`, `toJson`, `toArrayOrNull`, `toJsonOrNull` |
-| `Deserializer` | `toObject`, `toObjectOrNull`, `toProperties`         |
-
-The `OrNull` methods return `null` for a `null` source and behave like the others for the rest.
-
-### Validating through a factory
-
-`FactoryMethod` builds the object through one of its public static methods, so its rules run on every read, nested reads
-included.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Mapper\FactoryMethod;
-use TinyBlocks\Mapper\Mapper;
-
-final readonly class Money
-{
-    private function __construct(public int $cents, public string $currency)
-    {
-    }
-
-    public static function of(int $cents, string $currency): Money
-    {
-        if ($cents < 0) {
-            throw new DomainException('Money cannot be negative.');
-        }
-
-        return new Money(cents: $cents, currency: strtoupper($currency));
-    }
-}
-
-$mapper = Mapper::create()->withMapping(type: Money::class, mapping: FactoryMethod::using(method: 'of'));
-
-$money = $mapper->toObject(type: Money::class, source: ['cents' => 500, 'currency' => 'brl']);
-$money->currency; # BRL
-
-try {
-    $mapper->toObject(type: Money::class, source: ['cents' => -1, 'currency' => 'brl']);
-} catch (DomainException $failure) {
-    $failure->getMessage(); # Money cannot be negative.
-}
-```
-
-* The parameters of the factory must have the names of the properties.
-* A factory with several parameters needs an array. When the type is the one passed to `toObject`, decode a JSON source
-  first.
-* A factory with one parameter receives the whole source value. Pass the value alone, as in `'ada@example.com'`, and not
-  an array with the name of the property.
-* Writing does not use the factory. The properties are written as in any other object.
-
-### Requiring and restricting keys
-
-A key that is absent takes the default of the constructor parameter or of the property. A key that is present with null
-does not. Without a default, the property stays uninitialized, and PHP raises an `Error` when it is read. Keys that
-match no property are ignored. A missing key and an unknown one can both be refused.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Mapper\Exceptions\UnexpectedKey;
-use TinyBlocks\Mapper\Exceptions\UnmappableSource;
-use TinyBlocks\Mapper\Mapper;
-
-final readonly class Subscription
-{
-    public function __construct(public string $plan, public int $seats = 5)
-    {
-    }
-}
-
-$mapper = Mapper::create()->rejectingMissingKeys()->rejectingUnknownKeys();
-
-$mapper->toObject(type: Subscription::class, source: ['plan' => 'pro'])->seats; # 5
-
-try {
-    $mapper->toObject(type: Subscription::class, source: ['seats' => 9]);
-} catch (UnmappableSource $failure) {
-    $failure->getMessage(); # Missing source key "plan" while mapping Subscription.
-}
-
-try {
-    $mapper->toObject(type: Subscription::class, source: ['plan' => 'pro', 'admin' => true]);
-} catch (UnexpectedKey $failure) {
-    $failure->getMessage(); # Unknown source key "admin" while mapping Subscription.
-}
-```
-
-### Naming the source keys
-
-By default, source keys have the names of the properties, which is what the `Identity` strategy does. `SnakeCase` reads
-and writes `snake_case` keys.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Mapper\Mapper;
-use TinyBlocks\Mapper\SnakeCase;
-
-final readonly class Customer
-{
-    public function __construct(public string $firstName, public string $lastName)
-    {
+    public function __construct(
+        public string $id,
+        public Money $total,
+        public DateTimeImmutable $placedAt,
+        public ?string $coupon = null
+    ) {
     }
 }
 
 $mapper = Mapper::create()->withNaming(namingStrategy: SnakeCase::create());
 
-$customer = $mapper->toObject(type: Customer::class, source: ['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+$order = $mapper->toObject(type: Order::class, source: [
+    'id'        => 'ord-1',
+    'total'     => ['cents' => 500, 'currency' => 'BRL'],
+    'placed_at' => '2026-01-01T10:00:00+00:00'
+]);
 
-$mapper->toArray(source: $customer); # {"first_name":"Ada","last_name":"Lovelace"}
+$order->total->currency; # Currency::BRL
+
+$mapper->toJson(source: $order, configuration: Configuration::default()->omittingNulls());
+# {"id":"ord-1","total":{"cents":500,"currency":"BRL"},"placed_at":"2026-01-01T10:00:00+00:00"}
 ```
 
-For another convention, implement `NamingStrategy`: `toSourceKey` turns a property name into its key, and
-`derivedColumn` joins the property names of a nested path into a column of a
-[flat row](#flat-database-rows).
+The short examples below use the same imports, classes, `$mapper`, and `$order`.
 
-### Configuring the output
+### Reading
 
-`Configuration` changes one call of `toArray` or `toJson`.
+#### toObject
+
+Builds an object from an array, a JSON text, or any iterable. Every property is filled, private and inherited ones
+included.
 
 ```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Mapper\Configuration;
-use TinyBlocks\Mapper\Mapper;
-
-final readonly class Profile
-{
-    public function __construct(public string $name, public ?string $title, public string $password)
-    {
-    }
-}
-
-$configuration = Configuration::default()->omitting('password')->omittingNulls();
-
-$profile = new Profile(name: 'Alice', title: null, password: 'secret');
-
-Mapper::create()->toArray(source: $profile, configuration: $configuration); # {"name":"Alice"}
+$mapper->toObject(type: Money::class, source: ['cents' => 500, 'currency' => 'BRL'])->cents; # 500
+$mapper->toObject(type: Money::class, source: '{"cents":"500","currency":"BRL"}')->cents;    # 500
 ```
 
-| Option                     | Effect                                                                   |
-|----------------------------|--------------------------------------------------------------------------|
-| `omitting(...)`            | Leaves out the named properties at every depth, nested objects included. |
-| `omittingNulls()`          | Leaves out every object property that is null, at every depth.           |
-| `discardingKeys()`         | Writes arrays and collections as lists, without their keys.              |
-| `preservingMicroseconds()` | Writes dates with microseconds.                                          |
+A value is converted to the type of its property only when nothing is lost:
 
-### Ignoring a property
+| Property                      | Value in the source                                                      |
+|-------------------------------|--------------------------------------------------------------------------|
+| `int`                         | An integer, a boolean, or a text that holds an integer. Not `12.7`.      |
+| `float`                       | A number, or a text that holds one.                                      |
+| `string`                      | A text, a number, or a boolean.                                          |
+| `bool`                        | A boolean, a number, or one of the texts below.                          |
+| Backed enum                   | The value of a case.                                                     |
+| Pure enum                     | The name of a case.                                                      |
+| Date                          | A date text or a Unix timestamp. An empty or impossible date is refused. |
+| Object                        | An array with its properties, or an instance of the class.               |
+| `array`, `mixed`, union types | Anything the type accepts, kept as it comes.                             |
 
-`#[Transient]` keeps a property out of every read and write. Use it for state that the object manages by itself.
+* The texts `1`, `true`, `on`, and `yes` are true. `0`, `false`, `off`, `no`, and the empty text are false. Any other
+  text is refused.
+* A date without an offset takes the default timezone of PHP.
+* Objects inside an `array` property stay arrays, since PHP does not tell their class. Use a
+  [typed collection](#collections).
+* An integer in a JSON text that is too large for PHP is read as text. Declare the property as `string` to keep all the
+  digits of a long identifier.
+
+Raises `TinyBlocks\Mapper\Exceptions\UnmappableSource` when a value does not fit its property, the JSON is malformed, or
+the type cannot be instantiated. The message names the property, and `getPrevious()` returns the cause, if any. **The
+message can hold received values. Log it, and do not return it in the response of an API.**
+
+An exception raised by your own factory, codec, or mapping reaches the caller unchanged, except a native `TypeError` or
+`ValueError`, which becomes `UnmappableSource`.
+
+#### toObjectOrNull
+
+Returns `null` for a `null` source, and works as [toObject](#toobject) for any other.
+
+```php
+$mapper->toObjectOrNull(type: Money::class, source: null); # null
+```
+
+#### Missing keys
+
+A key that is absent takes the default of the promoted constructor parameter or of the property. A key that is present
+wins over the default, even with `null`.
+
+```php
+$mapper->toObject(type: Order::class, source: ['id' => 'ord-2'])->coupon; # null
+```
+
+Without a default, the property stays uninitialized, which allows a partial read. PHP raises an `Error` when that
+property is read or written. A [single-property object](#single-property-objects) and a [factory](#validating) refuse
+the source instead.
+
+In a child class with a constructor of its own, that constructor gives the defaults of the promoted properties it
+inherits.
+
+#### rejectingMissingKeys
+
+Refuses a source without the key of a property that has no default.
+
+```php
+$mapper->rejectingMissingKeys()->toObject(type: Money::class, source: ['cents' => 500]);
+# Raises UnmappableSource: Missing source key "currency" while mapping Money.
+```
+
+#### rejectingUnknownKeys
+
+Refuses a source with a key that matches no property. By default, such a key is ignored.
+
+```php
+$source = ['cents' => 500, 'currency' => 'BRL', 'admin' => true];
+$mapper->rejectingUnknownKeys()->toObject(type: Money::class, source: $source);
+# Raises UnexpectedKey: Unknown source key "admin" while mapping Money.
+```
+
+Raises `TinyBlocks\Mapper\Exceptions\UnexpectedKey`. A type built by a [FactoryMethod](#factorymethod) is not checked,
+so its unknown keys are ignored.
+
+### Writing
+
+#### toArray and toJson
+
+Write an object as an array or as JSON. Both accept a `Configuration`, whose options are the next sections.
+
+```php
+$mapper->toArray(source: $order->total); # ['cents' => 500, 'currency' => 'BRL']
+$mapper->toJson(source: $order->total);  # {"cents":500,"currency":"BRL"}
+```
+
+| Value                                              | Written as                                                   |
+|----------------------------------------------------|--------------------------------------------------------------|
+| Backed enum                                        | The value of the case.                                       |
+| Pure enum                                          | The name of the case.                                        |
+| Date                                               | ISO 8601 text in seconds, with its offset.                   |
+| Array or `Traversable`                             | Its elements, under their keys.                              |
+| [Single-property object](#single-property-objects) | The value it holds.                                          |
+| Any other object                                   | Its properties by name, private and inherited ones included. |
+
+A property that is computed by a `get` hook is written and never read. `toArray` puts a value that is not an array, such
+as a date, in a list with one element.
+
+`toJson` raises `UnmappableSource` for a value that JSON cannot hold, such as `INF` or a text that is not valid UTF-8.
+
+#### toArrayOrNull and toJsonOrNull
+
+Return `null` for a `null` source, and work as `toArray` and `toJson` for any other.
+
+```php
+$mapper->toArrayOrNull(source: null); # null
+$mapper->toJsonOrNull(source: null);  # null
+```
+
+#### omitting
+
+Leaves out the named properties at every depth, nested objects included. Use the names of the properties, not the keys
+of the output.
+
+```php
+$mapper->toArray(source: $order, configuration: Configuration::default()->omitting('placedAt', 'cents'));
+# ['id' => 'ord-1', 'total' => ['currency' => 'BRL'], 'coupon' => null]
+```
+
+An object that is written as a single value has no name of its own in the output. Omit the property that holds it. To
+leave a property out of every call, use [Transient](#transient).
+
+#### omittingNulls
+
+Leaves out the object properties that are null, at every depth. The nulls inside arrays stay.
+
+```php
+$configuration = Configuration::default()->omitting('total', 'placedAt')->omittingNulls();
+$mapper->toArray(source: $order, configuration: $configuration); # ['id' => 'ord-1']
+```
+
+#### discardingKeys
+
+Writes arrays and collections as lists. The names of the object properties stay, but **a map inside a property, such as
+`['color' => 'red']`, loses its keys too**.
+
+```php
+$stock = new ArrayObject(['pear' => 3, 'fig' => 8]);
+$mapper->toArray(source: $stock, configuration: Configuration::default()->discardingKeys()); # [3, 8]
+```
+
+#### preservingMicroseconds
+
+Writes dates with their microseconds. A date written by a [codec](#codec) keeps the format of the codec.
+
+```php
+$mapper->toArray(source: $order->placedAt, configuration: Configuration::default()->preservingMicroseconds());
+# ['2026-01-01T10:00:00.000000+00:00']
+```
+
+#### Reading a Configuration
+
+A class that writes itself can accept a `Configuration` and apply it with these methods.
+
+| Method                  | Returns                                                       |
+|-------------------------|---------------------------------------------------------------|
+| `omits(field:)`         | Whether the property is omitted.                              |
+| `omitsNulls()`          | Whether null properties are omitted.                          |
+| `retainFields(fields:)` | The array without the omitted properties.                     |
+| `arrangeKeys(values:)`  | The array as it is, or as a list when the keys are discarded. |
+| `formatDate(date:)`     | The date as text, in seconds or in microseconds.              |
+
+```php
+Configuration::default()->omitting('id')->retainFields(fields: ['id' => 7, 'name' => 'Ada']); # ['name' => 'Ada']
+Configuration::default()->discardingKeys()->arrangeKeys(values: ['a' => 1, 'b' => 2]);        # [1, 2]
+Configuration::default()->omitsNulls();                                                       # false
+```
+
+The enums `KeyPreservation` (`PRESERVE`, `DISCARD`) and `NullPreservation` (`KEEP`, `OMIT`) name the same choices for a
+method of your own. `shouldPreserveKeys()` and `shouldOmitNulls()` tell which one was made.
+
+#### Transient
+
+`#[Transient]` keeps a property out of every read and write. Use it for state that the object manages by itself, such as
+a counter or a cache.
 
 ```php
 <?php
@@ -282,16 +339,37 @@ $mapper = Mapper::create();
 $account = $mapper->toObject(type: Account::class, source: ['number' => 'ac-1', 'balance' => 500, 'changes' => 9]);
 
 $account->changes();                # 0
-$mapper->toArray(source: $account); # {"number":"ac-1","balance":500}
+$mapper->toArray(source: $account); # ['number' => 'ac-1', 'balance' => 500]
 ```
 
-Give the property a default, or build the object through a [factory](#validating-through-a-factory). Otherwise it stays
-uninitialized after a read.
+After a read, the property has the default it declares, or stays uninitialized when there is none. When the constructor
+derives its value from the others, build the object through a [factory](#validating).
 
-### Single-property objects
+### Naming keys
 
-An object with one property that comes down to a scalar, an enum, or a date is written as that value alone, and is read
-from it when nested. `Structured` keeps the object shape.
+#### withNaming
+
+Sets how the names of the properties become the keys of the source and of the output.
+
+| Strategy    | `placedAt` becomes | Column of `mainCamera.serialNumber` in a [flat row](#flat-rows) |
+|-------------|--------------------|-----------------------------------------------------------------|
+| `Identity`  | `placedAt`         | `mainCameraSerialNumber`                                        |
+| `SnakeCase` | `placed_at`        | `main_camera_serial_number`                                     |
+
+`Identity` is the default.
+
+```php
+Mapper::create()->withNaming(namingStrategy: SnakeCase::create())->toArray(source: $order)['placed_at'];
+# 2026-01-01T10:00:00+00:00
+```
+
+`SnakeCase` splits a name where a lowercase letter or a digit meets an uppercase one, so an acronym joins the word after
+it: `htmlParser` becomes `html_parser`, and `HTMLParser` becomes `htmlparser`.
+
+#### NamingStrategy
+
+Implement this interface for another convention. `toSourceKey` turns a property name into its key, and `derivedColumn`
+joins the names of a nested path into the column of a flat row.
 
 ```php
 <?php
@@ -299,7 +377,146 @@ from it when nested. `Structured` keeps the object shape.
 declare(strict_types=1);
 
 use TinyBlocks\Mapper\Mapper;
-use TinyBlocks\Mapper\Structured;
+use TinyBlocks\Mapper\NamingStrategy;
+
+final readonly class KebabCase implements NamingStrategy
+{
+    public function toSourceKey(string $propertyName): string
+    {
+        return strtolower(preg_replace('/([a-z])([A-Z])/', '$1-$2', $propertyName));
+    }
+
+    public function derivedColumn(array $segments): string
+    {
+        return implode('-', array_map($this->toSourceKey(...), $segments));
+    }
+}
+
+final readonly class Customer
+{
+    public function __construct(public string $firstName, public string $lastName)
+    {
+    }
+}
+
+$mapper = Mapper::create()->withNaming(namingStrategy: new KebabCase());
+
+$customer = $mapper->toObject(type: Customer::class, source: ['first-name' => 'Ada', 'last-name' => 'Lovelace']);
+
+$mapper->toArray(source: $customer); # ['first-name' => 'Ada', 'last-name' => 'Lovelace']
+```
+
+### Validating
+
+A factory is a public static method that builds the object, so its rules run on every read, nested reads included. The
+parameters must have the names of the properties. One without a key in the source takes its default, or raises
+`UnmappableSource` when it has none.
+
+Writing does not use the factory. The properties are written as in any other object, so the factory must accept the form
+in which they are written. A method that does not exist raises a native `ReflectionException` on a read.
+
+#### FactoryMethod
+
+Registers the factory in the mapper, so the class stays free of the library.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\FactoryMethod;
+use TinyBlocks\Mapper\Mapper;
+
+final readonly class Price
+{
+    private function __construct(public int $cents, public string $currency)
+    {
+    }
+
+    public static function of(int $cents, string $currency = 'BRL'): Price
+    {
+        if ($cents < 0) {
+            throw new DomainException('A price cannot be negative.');
+        }
+
+        return new Price(cents: $cents, currency: strtoupper($currency));
+    }
+}
+
+$mapper = Mapper::create()->withMapping(type: Price::class, mapping: FactoryMethod::using(method: 'of'));
+
+$mapper->toObject(type: Price::class, source: ['cents' => 500, 'currency' => 'usd'])->currency; # USD
+$mapper->toObject(type: Price::class, source: ['cents' => 500])->currency;                      # BRL
+
+try {
+    $mapper->toObject(type: Price::class, source: ['cents' => -1]);
+} catch (DomainException $failure) {
+    $failure->getMessage(); # A price cannot be negative.
+}
+```
+
+* A factory with several parameters needs an array. Decode a JSON text before passing it to `toObject`.
+* A factory with one parameter receives the whole source. Pass the value alone, as in `'ada@example.com'`, and not an
+  array with the name of the property.
+
+#### Factory
+
+`#[Factory]` names the method in the class itself, so no mapping has to be registered. It reads the same sources as
+[toObject](#toobject), JSON included.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\Mapper;
+
+#[Factory(method: 'between')]
+final readonly class Shift
+{
+    private function __construct(public int $startAt, public int $endAt)
+    {
+    }
+
+    public static function between(int $startAt, int $endAt): Shift
+    {
+        return $startAt < $endAt
+            ? new Shift(startAt: $startAt, endAt: $endAt)
+            : throw new DomainException('A shift must end after its start.');
+    }
+}
+
+$mapper = Mapper::create();
+
+$mapper->toObject(type: Shift::class, source: '{"startAt":9,"endAt":17}')->endAt; # 17
+
+try {
+    $mapper->toObject(type: Shift::class, source: ['startAt' => 17, 'endAt' => 9]);
+} catch (DomainException $failure) {
+    $failure->getMessage(); # A shift must end after its start.
+}
+```
+
+* In a class with a single property, the name of the parameter is free. The object is read from its value alone or from
+  an array with the name of the property.
+* In that class, a variadic parameter reads a list and converts each element to the type of the parameter. See
+  [Other iterables](#other-iterables).
+* **A subclass does not inherit the attribute.** Repeat it there, or the rules do not run for the subclass.
+
+### Value objects
+
+#### Single-property objects
+
+An object with one property that comes down to a scalar, an enum, a date, or an array is written as that value alone,
+and is read from it. The rule goes through nested objects of one property.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Mapper;
 
 final readonly class Email
 {
@@ -318,26 +535,57 @@ final readonly class User
 $mapper = Mapper::create();
 $user = $mapper->toObject(type: User::class, source: ['name' => 'Ada', 'email' => 'ada@example.com']);
 
-$mapper->toArray(source: $user);        # {"name":"Ada","email":"ada@example.com"}
-$mapper->toArray(source: $user->email); # ["ada@example.com"]
+$mapper->toArray(source: $user);        # ['name' => 'Ada', 'email' => 'ada@example.com']
+$mapper->toArray(source: $user->email); # ['ada@example.com']
 
-$structured = $mapper->withMapping(type: Email::class, mapping: Structured::create());
-
-$structured->toArray(source: $user); # {"name":"Ada","email":{"value":"ada@example.com"}}
+$mapper->toObject(type: Email::class, source: ['ada@example.com'])->value;            # ada@example.com
+$mapper->toObject(type: Email::class, source: ['value' => 'ada@example.com'])->value; # ada@example.com
 ```
 
-An object whose single property is a collection, or an object with several properties, keeps its shape. The bare value
-is read only inside another object. When `toObject` builds `Email` itself, the source needs the property name, as in
-`['value' => 'ada@example.com']`.
+* Inside another object, the object is read from its value. Given to `toObject`, it is read from a list that holds only
+  the value. Both accept an array with the name of the property.
+* A source without the value, such as an array with a misspelled key, takes the default of the property, or raises
+  `UnmappableSource` when there is none.
+* When the property holds an array, the whole source is its value, so **a map with a misspelled key becomes the value**.
+  A map that has the name of the property as a key is read by that key, and its other keys are ignored. Use
+  [rejectingMissingKeys](#rejectingmissingkeys) to refuse a map without the name, or [Structured](#structured) to write
+  the name always.
+* A list with one element is refused by `toObject` when it has two readings: any single value for a property that accepts
+  both a scalar and an array, as `mixed` does, and `[null]` for a nullable array. Use the name of the property.
+* An object whose single property is a collection, or an object with several properties, keeps its shape.
 
-### Custom scalar forms
+#### Structured
 
-Some objects have a text or a number that represents them, different from their properties. Both options below convert
-the object to that scalar on write and from it on read.
+Keeps the shape of a single-property object, for a reader that expects an object and not the value alone.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Mapper\Structured;
+
+final readonly class Organization
+{
+    public function __construct(public string $registration)
+    {
+    }
+}
+
+$organization = new Organization(registration: 'org-1');
+$structured = Mapper::create()->withMapping(type: Organization::class, mapping: Structured::create());
+
+Mapper::create()->toArray(source: $organization); # ['org-1']
+$structured->toArray(source: $organization);      # ['registration' => 'org-1']
+
+$structured->toObject(type: Organization::class, source: ['registration' => 'org-1'])->registration; # org-1
+```
 
 #### Codec
 
-`Codec` takes two closures, so the class stays free of the library.
+Converts an object to a scalar and back through two closures. Use it when the text or number that represents the object
+is not what its properties hold, such as a day kept in a date with time.
 
 ```php
 <?php
@@ -368,13 +616,18 @@ $mapper = Mapper::create()->withMapping(type: Day::class, mapping: Codec::from(
 
 $booking = $mapper->toObject(type: Booking::class, source: ['room' => '101', 'checkIn' => '2026-05-23']);
 
-$mapper->toArray(source: $booking); # {"room":"101","checkIn":"2026-05-23"}
+$mapper->toArray(source: $booking); # ['room' => '101', 'checkIn' => '2026-05-23']
+
+$mapper->toArray(source: $mapper->toObject(type: Day::class, source: '2026-05-23')); # ['2026-05-23']
 ```
+
+`decode` receives the source as it comes. To read the object alone, pass the scalar, and not the list that `toArray`
+returns.
 
 #### ScalarCodec
 
-`#[ScalarCodec]` names the methods of the class that convert it, so no mapping has to be registered. Repeat it to read
-from more than one scalar type.
+`#[ScalarCodec]` names the methods of the class that convert it, so no mapping has to be registered. `decode` is a
+public static method, and `encode` is a public one. Repeat the attribute to read from more than one type.
 
 ```php
 <?php
@@ -410,23 +663,27 @@ final readonly class Version
 
 final readonly class Release
 {
-    public function __construct(public Version $version)
+    public function __construct(public string $name, public Version $version)
     {
     }
 }
 
-$release = Mapper::create()->toObject(type: Release::class, source: ['version' => 7]);
+$mapper = Mapper::create();
+$release = $mapper->toObject(type: Release::class, source: ['name' => 'Aurora', 'version' => 7]);
 
-$release->version->toLabel();                # v7
-Mapper::create()->toArray(source: $release); # ["v7"]
+$mapper->toArray(source: $release);                                 # ['name' => 'Aurora', 'version' => 'v7']
+$mapper->toObject(type: Version::class, source: ['v8'])->toLabel(); # v8
 ```
 
-A read uses the attribute whose `decode` parameter accepts the type of the source. A write uses the first attribute.
+A read uses the attribute whose `decode` parameter has exactly the type of the source, and raises `UnmappableSource`
+when there is none. A text passed to `toObject` reaches `decode` as it is, without being read as JSON. A write uses the
+first attribute.
 
 ### Polymorphic types
 
-`Subtype` picks the concrete class by the value of a field, and writes that field back. The values are the class names
-in `snake_case`, or in the convention passed as `naming`.
+#### Subtype
+
+Picks the concrete class by the value of a field, and writes that field back.
 
 ```php
 <?php
@@ -454,25 +711,39 @@ final readonly class CreditCard extends PaymentMethod
     }
 }
 
-$mapper = Mapper::create()->withMapping(
-    type: PaymentMethod::class,
-    mapping: Subtype::by(field: 'type', types: [BankSlip::class, CreditCard::class])
-);
+$types = [BankSlip::class, CreditCard::class];
+$mapper = Mapper::create()->withMapping(type: PaymentMethod::class, mapping: Subtype::by(field: 'type', types: $types));
 
 $method = $mapper->toObject(type: PaymentMethod::class, source: ['type' => 'credit_card', 'token' => 'tok-1']);
 
 $method::class;                    # CreditCard
-$mapper->toArray(source: $method); # {"token":"tok-1","type":"credit_card"}
+$mapper->toArray(source: $method); # ['token' => 'tok-1', 'type' => 'credit_card']
+
+$cases = Subtype::by(field: 'type', types: $types, default: static fn(): BankSlip => new BankSlip(barcode: 'none'));
+$lenient = Mapper::create()->withMapping(type: PaymentMethod::class, mapping: $cases);
+
+$lenient->toObject(type: PaymentMethod::class, source: ['type' => 'cash'])->barcode; # none
 ```
 
-A value that matches no class, or a source without the field, raises `UnknownSubtype`. Pass a closure as `default` to
-return another object instead.
+| Parameter | Meaning                                                                                                  |
+|-----------|----------------------------------------------------------------------------------------------------------|
+| `field`   | The key that holds the value.                                                                            |
+| `types`   | The concrete classes. The value of each one is its class name, without the namespace, in the convention. |
+| `naming`  | The convention of the values, as a [NamingStrategy](#namingstrategy). `SnakeCase` when omitted.          |
+| `default` | A closure without parameters that returns the object for an unknown value. Without it, the read fails.   |
 
-### Typed collections
+* Raises `TinyBlocks\Mapper\Exceptions\UnknownSubtype` when the value matches no class or the field is absent, and there
+  is no `default`. A write raises it for an object of a class that is not in `types`.
+* `Subtype::by` raises `TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase` when two classes have the same value, and
+  `withMapping` raises it when a class does not extend the registered type.
 
-A collection implements `IterableMappable`, and `#[ElementType]` names the class of its elements. Without the attribute,
-the elements are kept as they come. [tiny-blocks/collection](https://github.com/tiny-blocks/collection) has the
-interface implemented, so a class that extends its `Collection` needs only the attribute.
+### Collections
+
+#### IterableMappable
+
+A typed collection implements this interface. The mapper builds the elements, passes them to `createFrom`, and writes
+the collection by iterating it. The `Collection` of [tiny-blocks/collection](https://github.com/tiny-blocks/collection)
+implements it already, so a class that extends it needs only [ElementType](#elementtype).
 
 ```php
 <?php
@@ -520,17 +791,58 @@ final readonly class Refunds implements IteratorAggregate, IterableMappable
 
 $refunds = Mapper::create()->toObject(type: Refunds::class, source: '[{"reference":"r-1","cents":100}]');
 
-foreach ($refunds as $refund) {
-    $refund->reference; # r-1
-}
-
-$refunds->toArray(); # [{"reference":"r-1","cents":100}]
+iterator_to_array($refunds)[0]->reference; # r-1
+$refunds->toArray();                       # [['reference' => 'r-1', 'cents' => 100]]
 ```
 
-### Flat database rows
+#### ElementType
 
-`Layout` maps a flat row to a nested object. The column of a nested property is the path to it, joined by the naming
-strategy, so `mainCamera.serialNumber` is `main_camera_serial_number` in `SnakeCase`.
+`#[ElementType]` names the class of the elements, which can be any object, an enum, or a date. **Without it, the
+elements are kept as they come**, so objects stay arrays. An element that cannot be built raises `UnmappableSource`, and
+the message names its key.
+
+#### Other iterables
+
+Any other `Traversable` is written as its elements. To be read back from them, it needs a [Factory](#factory) with a
+variadic parameter. Without it, the read raises `UnmappableSource`.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Factory;
+use TinyBlocks\Mapper\Mapper;
+
+#[Factory(method: 'of')]
+final readonly class Scores implements IteratorAggregate
+{
+    private function __construct(private array $values)
+    {
+    }
+
+    public static function of(int ...$values): Scores
+    {
+        return new Scores(values: $values);
+    }
+
+    public function getIterator(): Traversable
+    {
+        return new ArrayIterator($this->values);
+    }
+}
+
+$mapper = Mapper::create();
+
+$mapper->toArray(source: $mapper->toObject(type: Scores::class, source: [7, 9])); # [7, 9]
+```
+
+### Flat rows
+
+#### Layout
+
+Maps a flat database row to a nested object and back. The column of a nested property is the path to it, joined by the
+[naming strategy](#withnaming), so most columns need no declaration.
 
 ```php
 <?php
@@ -559,30 +871,35 @@ $mapper = Mapper::create()
     ->withNaming(namingStrategy: SnakeCase::create())
     ->withMapping(type: Studio::class, mapping: Layout::from(paths: []));
 
-$studio = $mapper->toObject(type: Studio::class, source: [
-    'name'                      => 'North',
-    'main_camera_serial_number' => 'sn-1',
-    'main_camera_shot_count'    => 7
-]);
+$row = ['name' => 'North', 'main_camera_serial_number' => 'sn-1', 'main_camera_shot_count' => 7];
+$studio = $mapper->toObject(type: Studio::class, source: $row);
 
-$studio->mainCamera->shotCount;    # 7
-$mapper->toArray(source: $studio); # {"name":"North","main_camera_serial_number":"sn-1","main_camera_shot_count":7}
+$studio->mainCamera->shotCount;             # 7
+$mapper->toArray(source: $studio) === $row; # true
+
+$mapper->toObject(type: Studio::class, source: ['name' => 'South'])->mainCamera; # null
+
+$mapper->toArray(source: new Studio(name: 'South', mainCamera: null));
+# ['name' => 'South', 'main_camera_serial_number' => null, 'main_camera_shot_count' => null]
 ```
 
-A nested object that allows null is read as null when all of its columns are null or absent, as in a `LEFT JOIN` without
-a match.
+* A nested object that allows null is read as null when all of its columns are null or absent, as in a `LEFT JOIN`
+  without a match.
+* An absent column takes the default of its property, or is read as null. A property that has no default and does not
+  allow null raises `UnmappableSource`.
+* A type with a [Codec](#codec) or a [ScalarCodec](#scalarcodec) takes a single column.
+* `omitting` and `omittingNulls` leave out columns, and `rejectingUnknownKeys` refuses a column of no property.
 
-#### Renamed and JSON columns
+#### paths
 
-`paths` declares only the columns that do not follow the convention. Each key is the path of a property. The value is
-the name of its column, or a `JsonColumn` when the column holds a JSON document.
+Declares the columns that do not follow the convention. Each key is the path of a property, with a dot between the
+levels. The value is the name of the column, or a [JsonColumn](#jsoncolumn).
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use TinyBlocks\Mapper\JsonColumn;
 use TinyBlocks\Mapper\Layout;
 use TinyBlocks\Mapper\Mapper;
 
@@ -593,69 +910,156 @@ final readonly class Address
     }
 }
 
-final readonly class Customer
+final readonly class Supplier
 {
     public function __construct(public string $name, public Address $address)
     {
     }
 }
 
-$row = ['full_name' => 'Ada', 'address_json' => '{"city":"London","street":"Baker Street"}'];
-
-$mapper = Mapper::create()->withMapping(type: Customer::class, mapping: Layout::from(paths: [
-    'name'    => 'full_name',
-    'address' => new JsonColumn(column: 'address_json')
+$mapper = Mapper::create()->withMapping(type: Supplier::class, mapping: Layout::from(paths: [
+    'name'         => 'full_name',
+    'address.city' => 'town'
 ]));
 
-$customer = $mapper->toObject(type: Customer::class, source: $row);
+$row = ['full_name' => 'Ada', 'town' => 'London', 'addressStreet' => 'Baker Street'];
 
-$customer->address->city;                    # London
-$mapper->toArray(source: $customer) === $row; # true
-
-$mapper->toProperties(type: Customer::class, paths: ['name' => 'full_name'], source: ['full_name' => 'Ada']);
-# {"name":"Ada"}
+$mapper->toObject(type: Supplier::class, source: $row)->address->city; # London
 ```
 
-* Pass `factory: 'of'` to `Layout::from` to build the object through its static method, as `FactoryMethod` does.
-* A type that contains itself has no fixed list of columns and raises `RecursiveLayout`. Declare the repeated path,
-  usually with a `JsonColumn`.
-* `toProperties` returns the values of the row by property name without building the object, for a row that has only
-  part of the columns. Properties with no column in the row are left out, and scalars are not converted.
+Raises `TinyBlocks\Mapper\Exceptions\RecursiveLayout` when a type contains itself, since it has no fixed list of
+columns. Declare the repeated path, usually with a `JsonColumn`.
 
-### Objects that map themselves
+#### JsonColumn
 
-`Mappable` with the `MappableBehavior` trait gives a class its own `buildFrom`, `toArray`, and `toJson`.
+Marks a column that holds a JSON document, for a nested object, an array, or a collection. The document is decoded on
+read and encoded on write, and a null stays null.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-use TinyBlocks\Mapper\Mappable;
-use TinyBlocks\Mapper\MappableBehavior;
+use TinyBlocks\Mapper\JsonColumn;
+use TinyBlocks\Mapper\Layout;
+use TinyBlocks\Mapper\Mapper;
 
-final readonly class Address implements Mappable
+final readonly class Dimensions
 {
-    use MappableBehavior;
-
-    public function __construct(public string $city, public string $street)
+    public function __construct(public int $width, public int $height)
     {
     }
 }
 
-$address = Address::buildFrom(source: ['city' => 'London', 'street' => 'Baker Street']);
+final readonly class Parcel
+{
+    public function __construct(public string $code, public ?Dimensions $size)
+    {
+    }
+}
 
-$address->toJson(); # {"city":"London","street":"Baker Street"}
+$mapper = Mapper::create()->withMapping(type: Parcel::class, mapping: Layout::from(paths: [
+    'size' => new JsonColumn(column: 'size_json')
+]));
+
+$parcel = $mapper->toObject(type: Parcel::class, source: ['code' => 'p-1', 'size_json' => '{"width":3,"height":4}']);
+
+$parcel->size->height;             # 4
+$mapper->toArray(source: $parcel); # ['code' => 'p-1', 'size_json' => '{"width":3,"height":4}']
 ```
 
-These methods use the names of the properties as keys and know no registered mapping. To apply a naming strategy or a
-mapping, pass the object to a configured `Mapper`. `Mappable` joins two interfaces that can be used apart:
-`Serializable` for `toArray` and `toJson`, and `Deserializable` for `buildFrom`.
+Raises `UnmappableSource`, with the name of the column, when the JSON is malformed.
 
-### Writing a mapping
+#### Layout with a factory
 
-Implement `Mapping` when none of the mappings above fits. The `MappingContext` reads and writes the nested values with
-the configuration of the mapper.
+Builds the object of the row through one of its public static methods, as [FactoryMethod](#factorymethod) does. The
+second argument of `Layout::from` names the method. An absent column takes the default of the property, and not the one
+of the parameter.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Layout;
+use TinyBlocks\Mapper\Mapper;
+
+final readonly class Stock
+{
+    private function __construct(public string $sku, public int $amount)
+    {
+    }
+
+    public static function of(string $sku, int $amount): Stock
+    {
+        return $amount >= 0
+            ? new Stock(sku: $sku, amount: $amount)
+            : throw new DomainException('A stock cannot be negative.');
+    }
+}
+
+$layout = Layout::from(paths: ['amount' => 'qty'], factory: 'of');
+$mapper = Mapper::create()->withMapping(type: Stock::class, mapping: $layout);
+
+$mapper->toObject(type: Stock::class, source: ['sku' => 'pear', 'qty' => 3])->amount; # 3
+
+try {
+    $mapper->toObject(type: Stock::class, source: ['sku' => 'pear', 'qty' => -3]);
+} catch (DomainException $failure) {
+    $failure->getMessage(); # A stock cannot be negative.
+}
+```
+
+#### toProperties
+
+Returns the values of a row by property name, without building the object. Use it for a row that has only part of the
+columns, as in a partial update. Pass the `paths` in the call, since a registered `Layout` is not used.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Mapper;
+
+final readonly class Product
+{
+    public function __construct(public string $name, public int $cents, public DateTimeImmutable $updatedAt)
+    {
+    }
+}
+
+$row = ['title' => 'Pear', 'cents' => '90'];
+
+Mapper::create()->toProperties(type: Product::class, paths: ['name' => 'title'], source: $row);
+# ['name' => 'Pear', 'cents' => '90']
+```
+
+* A property with no column in the row is left out, and a column of no property is ignored. A null column gives a null.
+* Objects, enums, and dates are built. **Scalars are not converted**, so the text `'90'` stays a text for an integer
+  property. Only the text of a boolean is.
+* Raises `RecursiveLayout` and `UnmappableSource` as a `Layout` does.
+
+### Custom mappings
+
+#### withMapping
+
+Registers the rule of a type. It applies wherever the type appears, nested or not, and to the classes that extend or
+implement it. The exact class wins over a parent.
+
+| Mapping                         | Use it to                                       |
+|---------------------------------|-------------------------------------------------|
+| [FactoryMethod](#factorymethod) | Build the object through its own static method. |
+| [Codec](#codec)                 | Convert the object to a scalar and back.        |
+| [Structured](#structured)       | Keep the shape of a single-property object.     |
+| [Subtype](#subtype)             | Pick a concrete class by a field.               |
+| [Layout](#layout)               | Map a flat row to a nested object.              |
+| [Mapping](#mapping)             | Write a rule of your own.                       |
+
+#### Mapping
+
+Implement this interface when no other mapping fits. `read` receives the source as it comes and returns the object.
+`write` receives the object and returns a scalar or an array.
 
 ```php
 <?php
@@ -673,6 +1077,13 @@ final readonly class Period
     }
 }
 
+final readonly class Season
+{
+    public function __construct(public string $name, public Period $period)
+    {
+    }
+}
+
 final readonly class PeriodMapping implements Mapping
 {
     public function read(mixed $source, MappingContext $context): object
@@ -680,8 +1091,8 @@ final readonly class PeriodMapping implements Mapping
         [$start, $end] = explode('/', $source);
 
         return new Period(
-            start: $context->read(type: DateTimeImmutable::class, source: $start),
-            end: $context->read(type: DateTimeImmutable::class, source: $end)
+            start: $context->read(type: DateTimeImmutable::class, source: [$start]),
+            end: $context->read(type: DateTimeImmutable::class, source: [$end])
         );
     }
 
@@ -693,45 +1104,91 @@ final readonly class PeriodMapping implements Mapping
 
 $mapper = Mapper::create()->withMapping(type: Period::class, mapping: new PeriodMapping());
 
-$period = new Period(start: new DateTimeImmutable('2026-01-01Z'), end: new DateTimeImmutable('2026-02-01Z'));
+$season = $mapper->toObject(type: Season::class, source: ['name' => 'Summer', 'period' => '2026-01-01Z/2026-02-01Z']);
 
-$mapper->toArray(source: $period); # ["2026-01-01T00:00:00+00:00/2026-02-01T00:00:00+00:00"]
+$mapper->toArray(source: $season);
+# ['name' => 'Summer', 'period' => '2026-01-01T00:00:00+00:00/2026-02-01T00:00:00+00:00']
 ```
 
-`MappingContext::naming()` returns the active naming strategy.
+#### MappingContext
 
-### Handling failures
+Gives a mapping the configuration of the mapper that called it.
 
-The exceptions are in `TinyBlocks\Mapper\Exceptions`. An exception raised by a factory, by a codec, or by your own
-mapping reaches the caller unchanged, except a native `TypeError` or `ValueError`, which becomes `UnmappableSource`.
+| Method                 | Returns                                                                                |
+|------------------------|----------------------------------------------------------------------------------------|
+| `read(type:, source:)` | A nested object. Takes what [toObject](#toobject) takes. A value alone goes in a list. |
+| `write(value:)`        | The written form of any value, with the `Configuration` of the call.                   |
+| `naming()`             | The active [NamingStrategy](#namingstrategy).                                          |
 
-| Exception            | Raised when                                                                         |
-|----------------------|-------------------------------------------------------------------------------------|
-| `UnmappableSource`   | A value does not fit its type, the JSON is malformed, or a required key is missing. |
-| `UnexpectedKey`      | A key matches no property and the mapper has `rejectingUnknownKeys()`.              |
-| `UnknownSubtype`     | A `Subtype` value matches no class and there is no `default`.                       |
-| `InvalidSubtypeCase` | A `Subtype` has two classes with the same value, or a class of another hierarchy.   |
-| `RecursiveLayout`    | A type of a `Layout` contains itself and the repeated path has no column.           |
+### Integrating
 
-The messages contain types and received values. Log them, and do not return them in the response of an API.
+#### Serializer and Deserializer
 
-A scalar is converted only when nothing is lost, so `'42'` becomes the integer 42. These values are refused:
+`Mapper` implements both interfaces. Depend on the one that a service needs, instead of on `Mapper`.
 
-* A number with a fraction, such as `12.7`, for an integer.
-* Text for a boolean other than `1`, `true`, `on`, `yes`, `0`, `false`, `off`, `no`, or the empty text.
-* An empty date, or a date that does not exist, such as `2024-02-31`.
+| Interface      | Methods                                              |
+|----------------|------------------------------------------------------|
+| `Serializer`   | `toArray`, `toJson`, `toArrayOrNull`, `toJsonOrNull` |
+| `Deserializer` | `toObject`, `toObjectOrNull`, `toProperties`         |
+
+#### Mappable
+
+Together with the `MappableBehavior` trait, gives a class its own `buildFrom`, `toArray`, and `toJson`. Use it for a DTO
+that is mapped without a mapper at hand.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Mapper\Mappable;
+use TinyBlocks\Mapper\MappableBehavior;
+
+final readonly class Contact implements Mappable
+{
+    use MappableBehavior;
+
+    public function __construct(public string $name, public ?string $phone = null)
+    {
+    }
+}
+
+$contact = Contact::buildFrom(source: '{"name":"Ada"}');
+
+$contact->toArray();                                                        # ['name' => 'Ada', 'phone' => null]
+$contact->toJson(configuration: Configuration::default()->omittingNulls()); # {"name":"Ada"}
+```
+
+* These methods use the names of the properties as keys and know no registered mapping. To apply a naming strategy or a
+  mapping, pass the object to a configured `Mapper`.
+* They keep the shape of a class with a single property, which a `Mapper` writes as the value alone.
+* `Mappable` joins two interfaces that can be used apart: `Serializable`, with `toArray` and `toJson`, and
+  `Deserializable`, with `buildFrom`.
 
 ## FAQ
 
 ### 01. Which rule applies when a type has more than one?
 
-A mapping registered with `withMapping` always wins. After it come the attributes and interfaces of the type, such as
-`#[ScalarCodec]` and `IterableMappable`, then the single value of a single-property object, and then the properties one
-by one.
+The first one that the type has, in this order:
 
-### 02. How does the mapper read an integer that is too large for PHP?
+1. A mapping registered with [withMapping](#withmapping).
+2. [ScalarCodec](#scalarcodec).
+3. [IterableMappable](#iterablemappable).
+4. [Factory](#factory).
+5. The value of a [single-property object](#single-property-objects).
+6. The properties one by one.
 
-In a JSON source, it is read as text, so an identifier keeps all of its digits. Declare the property as `string`.
+### 02. Should a rule be registered or declared in the class?
+
+`FactoryMethod` and `Codec` are registered in the mapper, and the class does not know the library. Choose them for
+domain classes, or when two mappers need different rules. `#[Factory]` and `#[ScalarCodec]` are part of the class, so no
+mapper can forget them. Choose them when a missing registration would let invalid data in.
+
+### 03. When should an object be built through a factory, and when through a codec?
+
+Choose a factory when the source has the properties of the object and a rule must run on them. Choose a codec when the
+source is one scalar that the object writes in a form of its own.
 
 ## License
 

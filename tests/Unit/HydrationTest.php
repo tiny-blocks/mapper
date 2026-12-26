@@ -132,11 +132,11 @@ final class HydrationTest extends TestCase
         /** @Given a mapper with default settings */
         $mapper = Mapper::create();
 
-        /** @When a mutable DateTime is hydrated from a string */
-        $instance = $mapper->toObject(type: DateTime::class, source: ['date' => '2024-01-02T03:04:05+00:00']);
+        /** @When a mutable DateTime is hydrated from its written form */
+        $instance = $mapper->toObject(type: DateTime::class, source: ['2024-01-02T03:04:05+00:00']);
 
-        /** @Then a DateTime instance is returned */
-        self::assertInstanceOf(DateTime::class, $instance);
+        /** @Then the DateTime holds the moment of the source */
+        self::assertEquals(new DateTime('2024-01-02T03:04:05+00:00'), $instance);
     }
 
     public function testToObjectWhenLayoutColumnIsAbsentFromRowThenLeafIsNull(): void

@@ -8,10 +8,12 @@ use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Test\TinyBlocks\Mapper\Models\Amount;
 use Test\TinyBlocks\Mapper\Models\CalendarEvent;
+use Test\TinyBlocks\Mapper\Models\Shift;
 use Test\TinyBlocks\Mapper\Models\SpecializedTag;
 use Test\TinyBlocks\Mapper\Models\Tag;
 use TinyBlocks\Mapper\Identity;
 use TinyBlocks\Mapper\Internal\Context;
+use TinyBlocks\Mapper\Internal\Deserialization\FactoryBuilder;
 use TinyBlocks\Mapper\Internal\Deserialization\FactoryInvoker;
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\KeyPolicy;
@@ -212,6 +214,32 @@ final class MemoizationTest extends TestCase
         $second = $trees->treeFor(context: $context);
 
         /** @Then the same memoized layout tree instance is returned */
+        self::assertSame($first, $second);
+    }
+
+    public function testDeclaredFactoryWhenInvokedTwiceThenItsParametersAreReflectedOnce(): void
+    {
+        /** @Given an engine */
+        $engine = new Engine(mappings: [], strategy: Identity::create(), keyPolicy: KeyPolicy::lenient());
+
+        /** @And a builder of types that declare their factory */
+        $builder = new FactoryBuilder(
+            naming: Identity::create(),
+            keyPolicy: KeyPolicy::lenient(),
+            sourceKeys: new SourceKeys(naming: Identity::create()),
+            valueReader: new ReflectionProperty(class: Engine::class, property: 'valueReader')->getValue($engine)
+        );
+
+        /** @And a reader for the memoized factories */
+        $factories = new ReflectionProperty(class: FactoryBuilder::class, property: 'factories');
+
+        /** @When invoked twice */
+        $builder->fromEntries(source: ['startAt' => 8], descriptor: Descriptors::of(type: Shift::class));
+        $first = array_first($factories->getValue($builder));
+        $builder->fromEntries(source: ['startAt' => 9], descriptor: Descriptors::of(type: Shift::class));
+        $second = array_first($factories->getValue($builder));
+
+        /** @Then the second invocation reuses the reflected parameters */
         self::assertSame($first, $second);
     }
 

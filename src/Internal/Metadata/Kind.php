@@ -31,6 +31,23 @@ enum Kind: string
         };
     }
 
+    public function formOf(?string $factory, ?DeclaredProperty $property, array $scalarCodecs): ValueForm
+    {
+        $isBuiltFromElements = !is_null($factory) && !is_null($property);
+        $isDecodedFromArray = array_any(
+            $scalarCodecs,
+            static fn(ScalarCodecBinding $binding): bool => $binding->decodeType === 'array'
+        );
+
+        return match (true) {
+            $this === self::WRAPPER                             => $property->form(),
+            $this === self::TRAVERSABLE && $isBuiltFromElements => ValueForm::ARRAY,
+            $this === self::TRAVERSABLE                         => ValueForm::ELEMENTS,
+            $isDecodedFromArray                                 => ValueForm::ARRAY,
+            default                                             => ValueForm::SCALAR
+        };
+    }
+
     public function casesOf(string $type): array
     {
         return match ($this) {
