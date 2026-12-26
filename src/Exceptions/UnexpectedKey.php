@@ -7,7 +7,7 @@ namespace TinyBlocks\Mapper\Exceptions;
 use RuntimeException;
 
 /**
- * Raised when a source key matches no property and the mapper rejects unknown keys.
+ * Raised when a source key matches no property and no factory parameter, and the mapper rejects unknown keys.
  */
 final class UnexpectedKey extends RuntimeException
 {

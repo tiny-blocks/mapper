@@ -129,6 +129,9 @@ final readonly class Mapper implements Serializer, Deserializer
     /**
      * Returns a copy that fails on source keys matching no property, instead of ignoring them.
      *
+     * <p>A key read by a parameter of the factory of the type is also known, whether the factory is declared by
+     * {@see Factory} or registered by {@see FactoryMethod}.</p>
+     *
      * @return Mapper The new instance.
      */
     public function rejectingUnknownKeys(): Mapper

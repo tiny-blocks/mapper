@@ -58,7 +58,12 @@ final class Engine
             registry: $this->registry,
             sourceKeys: $this->sourceKeys
         );
-        $this->factoryInvoker = new FactoryInvoker(naming: $this->strategy, valueReader: $this->valueReader);
+        $this->factoryInvoker = new FactoryInvoker(
+            naming: $this->strategy,
+            keyPolicy: $this->keyPolicy,
+            sourceKeys: $this->sourceKeys,
+            valueReader: $this->valueReader
+        );
     }
 
     public static function for(array $mappings, NamingStrategy $strategy, KeyPolicy $keyPolicy): Engine

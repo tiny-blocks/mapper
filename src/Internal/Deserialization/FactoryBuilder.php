@@ -39,13 +39,20 @@ final class FactoryBuilder implements ObjectBuilder
         $keys = $this->sourceKeys->of(descriptor: $descriptor);
         $single = $descriptor->singleProperty;
         $factory = $this->factories[$type] ??= FactoryParameters::of(
+            naming: $this->naming,
             factory: new ReflectionMethod(objectOrMethod: $type, method: $descriptor->factory)
         );
-        $arguments = is_null($single)
-            ? $factory->namedArguments(naming: $this->naming, reader: $this->valueReader, source: $source)
-            : $factory->soleArguments(key: $keys[$single->name], reader: $this->valueReader, source: $source);
+        [$knownKeys, $arguments] = is_null($single)
+            ? [
+                $factory->knownKeys(propertyKeys: $keys),
+                $factory->namedArguments(reader: $this->valueReader, source: $source)
+            ]
+            : [
+                $keys,
+                $factory->soleArguments(key: $keys[$single->name], reader: $this->valueReader, source: $source)
+            ];
 
-        $this->keyPolicy->unknownKeys->report(keys: $keys, type: $type, source: $source);
+        $this->keyPolicy->unknownKeys->report(keys: $knownKeys, type: $type, source: $source);
 
         try {
             return $factory->invokeWith(arguments: $arguments);
