@@ -5,19 +5,17 @@
     "type": "library",
     "keywords": [
         "dto",
+        "php",
         "json",
-        "enums",
         "mapper",
+        "hydrator",
         "hydration",
-        "collections",
+        "open-source",
         "tiny-blocks",
+        "value-object",
         "object-mapper",
-        "value-objects",
         "serialization",
-        "nested-objects",
-        "deserialization",
-        "flat-row-mapping",
-        "polymorphic-subtypes"
+        "deserialization"
     ],
     "authors": [
         {
