@@ -10,6 +10,12 @@ use ReflectionUnionType;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\KeyPolicy;
 
+use function array_all;
+use function array_is_list;
+use function count;
+use function is_array;
+use function sprintf;
+
 enum ValueForm: string
 {
     case OPEN = 'open';
@@ -37,15 +43,18 @@ enum ValueForm: string
         return $isScalar ? self::SCALAR : self::OPEN;
     }
 
+    public static function encloses(array $source): bool
+    {
+        return count($source) === 1 && array_is_list($source) && !is_array($source[0]);
+    }
+
     public function open(string $type, array $source): mixed
     {
         $template = 'Cannot map a list with one value to %s: its property accepts both the value and the list.';
-        $isEnclosed = count($source) === 1 && array_is_list($source) && !is_array($source[0]);
-
         $isNull = $source === [null];
 
         return match (true) {
-            !$isEnclosed                             => $source,
+            !ValueForm::encloses(source: $source)    => $source,
             $this === self::OPEN,
             $isNull && $this === self::ARRAY_OR_NULL => throw new UnmappableSource(message: sprintf($template, $type)),
             $this === self::SCALAR                   => ($source[0] ?? $source),

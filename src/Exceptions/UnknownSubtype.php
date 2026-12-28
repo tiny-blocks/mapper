@@ -9,6 +9,6 @@ use RuntimeException;
 /**
  * Raised when a subtype value matches no case and no default factory is configured.
  */
-final class UnknownSubtype extends RuntimeException
+final class UnknownSubtype extends RuntimeException implements MappingFailure
 {
 }

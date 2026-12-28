@@ -9,6 +9,6 @@ use RuntimeException;
 /**
  * Raised when a source key matches no property and no factory parameter, and the mapper rejects unknown keys.
  */
-final class UnexpectedKey extends RuntimeException
+final class UnexpectedKey extends RuntimeException implements MappingFailure
 {
 }

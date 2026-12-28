@@ -28,9 +28,10 @@ final class FactoryMethod
      * honoring any registered mapping. The factory parameter names must match the target's property names.</p>
      *
      * <ul>
-     *   <li>A single-parameter factory is fed the scalar source directly.</li>
-     *   <li>A multi-parameter factory is fed an array keyed by parameter name. A top-level multi-parameter source
-     *       must be an array, not a JSON string.</li>
+     *   <li>A single-parameter factory is fed the value alone, or the value under the name of the parameter. A
+     *       parameter that accepts an array is fed the whole array. A text is the value itself, and not a JSON
+     *       document.</li>
+     *   <li>A multi-parameter factory is fed an array, an iterable, or a JSON document, keyed by parameter name.</li>
      * </ul>
      *
      * <p>Writing is reflection over the instance's declared properties, not the inverse of the factory. A

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal\Mappings;
 
 use TinyBlocks\Mapper\Internal\Context;
-use TinyBlocks\Mapper\Mapping;
+use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\MappingContext;
 
-final readonly class FactoryMapping implements Mapping
+final readonly class FactoryMapping implements CaseMapping, ValueMapping
 {
-    public function __construct(private string $method)
+    public function __construct(public string $method)
     {
     }
 
@@ -18,11 +18,28 @@ final readonly class FactoryMapping implements Mapping
     {
         $engineContext = Context::cast(context: $context);
 
-        return $engineContext->factoryRead(type: $engineContext->targetType(), method: $this->method, source: $source);
+        return $engineContext
+            ->factoryOf(type: $engineContext->targetType(), method: $this->method)
+            ->fromSource(source: $source);
     }
 
     public function write(object $subject, MappingContext $context): mixed
     {
         return Context::cast(context: $context)->serialize(subject: $subject);
+    }
+
+    public function readCase(string $type, Context $context, array $entries): object
+    {
+        return $context->factoryOf(type: $type, method: $this->method)->fromEntries(entries: $entries);
+    }
+
+    public function entriesIn(string $type, mixed $source, Context $context): ?array
+    {
+        return $context->factoryOf(type: $type, method: $this->method)->entriesIn(source: $source);
+    }
+
+    public function opensLists(string $type, Engine $engine): bool
+    {
+        return $engine->factoryOf(type: $type, method: $this->method)->opensLists();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal;
 
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
+use Traversable;
 
 final class Source
 {
@@ -12,12 +13,29 @@ final class Source
     {
     }
 
+    public static function entriesOf(Traversable $elements): array
+    {
+        $pages = [];
+        $entries = [];
+
+        foreach ($elements as $key => $element) {
+            if (is_int($key) && array_key_exists($key, $entries)) {
+                $pages[] = $entries;
+                $entries = [];
+            }
+
+            $entries[$key] = $element;
+        }
+
+        return $pages === [] ? $entries : array_merge(...$pages, ...[$entries]);
+    }
+
     public static function normalize(mixed $source): array
     {
         $entries = is_string($source) ? Json::decode(payload: $source) : $source;
 
         if (is_iterable($entries)) {
-            return is_array($entries) ? $entries : iterator_to_array($entries);
+            return is_array($entries) ? $entries : Source::entriesOf(elements: $entries);
         }
 
         $template = is_string($source)

@@ -8,29 +8,28 @@ use ReflectionAttribute;
 use ReflectionClass;
 use TinyBlocks\Mapper\ScalarCodec;
 
+use function array_map;
+use function is_null;
+
 final class ScalarCodecs
 {
     private function __construct()
     {
     }
 
-    public static function bindingsOf(string $type): array
+    /** @return list<ScalarCodecBinding> */
+    public static function declaredBy(?ReflectionClass $reflection): array
     {
-        if (!class_exists($type)) {
+        if (is_null($reflection)) {
             return [];
         }
 
         return array_map(
             static fn(ReflectionAttribute $attribute): ScalarCodecBinding => ScalarCodecBinding::from(
-                type: $type,
+                type: $reflection->name,
                 codec: $attribute->newInstance()
             ),
-            new ReflectionClass(objectOrClass: $type)->getAttributes(ScalarCodec::class)
+            $reflection->getAttributes(ScalarCodec::class)
         );
-    }
-
-    public static function areDeclaredBy(string $type): bool
-    {
-        return ScalarCodecs::bindingsOf(type: $type) !== [];
     }
 }

@@ -25,7 +25,11 @@ final class Layout
      *
      * <p>When <code>$factory</code> is given, the reshaped graph is built through that public static factory on the
      * target type instead of reflection injection. The factory parameter names must match the target's property
-     * names, and its parameters resolve through the same pipeline as a top-level {@see FactoryMethod} mapping.</p>
+     * names, and its parameters resolve through the same pipeline as a top-level {@see FactoryMethod} mapping. An
+     * absent column takes the default of its property, or else the one of its parameter.</p>
+     *
+     * <p>A factory whose only parameter accepts an array, as in <code>fromRow(array $row)</code>, receives the whole
+     * graph. In a type with one property, a parameter with the name of that property receives its value.</p>
      *
      * <p>A type that leads back to itself has no finite set of columns. Reading or writing it raises
      * <code>RecursiveLayout</code> until the repeated path is declared.</p>

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Mapper\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Mapper\Models\Badge;
+use Test\TinyBlocks\Mapper\Models\Dose;
 use Test\TinyBlocks\Mapper\Models\GoldBadge;
 use Test\TinyBlocks\Mapper\Models\Notice;
 use Test\TinyBlocks\Mapper\Models\PaymentMethod;
@@ -23,6 +25,31 @@ use TinyBlocks\Mapper\Subtype;
 
 final class ParentMappingTest extends TestCase
 {
+    #[DataProvider('lookups')]
+    public function testHasMappingThenTellsWhetherARuleApplies(string $type, bool $expected): void
+    {
+        /** @Given a mapper with a mapping registered for Vehicle */
+        $mapper = Mapper::create()->withMapping(type: Vehicle::class, mapping: Structured::create());
+
+        /** @When it is asked about the type */
+        $actual = $mapper->hasMapping(type: $type);
+
+        /** @Then only the registered type and its children have a mapping */
+        self::assertSame($expected, $actual);
+    }
+
+    public function testHasMappingWhenOnlyAnAttributeGivesTheRuleThenThereIsNone(): void
+    {
+        /** @Given a mapper without mappings */
+        $mapper = Mapper::create();
+
+        /** @When it is asked about a class with a ScalarCodec */
+        $actual = $mapper->hasMapping(type: Dose::class);
+
+        /** @Then no mapping is registered for it */
+        self::assertFalse($actual);
+    }
+
     public function testToArrayWhenASubtypeExtendsAnotherThenTheExactClassIsWritten(): void
     {
         /** @Given a mapper whose Subtype lists a class before its child */
@@ -174,5 +201,15 @@ final class ParentMappingTest extends TestCase
             type: PaymentMethod::class,
             source: ['type' => 'pix', 'payerId' => 'alice', 'extra' => 1]
         );
+    }
+
+    public static function lookups(): array
+    {
+        return [
+            'The type'                  => ['type' => Vehicle::class, 'expected' => true],
+            'Its child'                 => ['type' => Truck::class, 'expected' => true],
+            'Another type'              => ['type' => PaymentMethod::class, 'expected' => false],
+            'Class that does not exist' => ['type' => 'Spaceship', 'expected' => false]
+        ];
     }
 }

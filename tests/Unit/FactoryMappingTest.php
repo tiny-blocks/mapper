@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Test\TinyBlocks\Mapper\Unit;
 
+use ArrayIterator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Mapper\Models\Amount;
 use Test\TinyBlocks\Mapper\Models\Currency;
 use Test\TinyBlocks\Mapper\Models\LineItem;
 use Test\TinyBlocks\Mapper\Models\Range;
+use Test\TinyBlocks\Mapper\Models\Ribbon;
 use Test\TinyBlocks\Mapper\Models\Shipment;
 use Test\TinyBlocks\Mapper\Models\Sku;
+use Test\TinyBlocks\Mapper\Models\Thermostat;
 use Test\TinyBlocks\Mapper\Models\Version;
 use Test\TinyBlocks\Mapper\Models\Weekday;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
@@ -68,6 +72,21 @@ final class FactoryMappingTest extends TestCase
         self::assertSame('1.2', $version->value());
     }
 
+    #[DataProvider('documentsDataProvider')]
+    public function testToObjectWhenMultiArgFactorySourceIsADocumentThenItIsRead(string|iterable $source): void
+    {
+        /** @Given a mapper that builds Range through its multi-argument factory */
+        $mapper = Mapper::create()
+            ->withNaming(namingStrategy: SnakeCase::create())
+            ->withMapping(type: Range::class, mapping: FactoryMethod::using(method: 'of'));
+
+        /** @When a source that is not an array is read */
+        $range = $mapper->toObject(type: Range::class, source: $source);
+
+        /** @Then the factory received its parameters */
+        self::assertEquals(Range::of(lowerBound: 1, upperBound: 10), $range);
+    }
+
     public function testToObjectWhenScalarNestedFactoryTypeThenRegistryIsHonored(): void
     {
         /** @Given a mapper that builds the nested Sku through its factory */
@@ -117,6 +136,33 @@ final class FactoryMappingTest extends TestCase
         self::assertEquals($original, $rebuilt);
     }
 
+    public function testToObjectWhenNumberFeedsABooleanOfTheFactoryThenItsTruthIsRead(): void
+    {
+        /** @Given a mapper that builds a thermostat through its factory */
+        $mapper = Mapper::create()->withMapping(
+            type: Thermostat::class,
+            mapping: FactoryMethod::using(method: 'of')
+        );
+
+        /** @When a source with a number in the place of the boolean is hydrated */
+        $thermostat = $mapper->toObject(type: Thermostat::class, source: ['active' => 5, 'setting' => ['warm']]);
+
+        /** @Then the boolean is true */
+        self::assertTrue($thermostat->active);
+    }
+
+    public function testToObjectWhenABooleanFeedsAUnionOfTheFactoryThenItIsReadAsANumber(): void
+    {
+        /** @Given a mapper that builds a ribbon through its factory */
+        $mapper = Mapper::create()->withMapping(type: Ribbon::class, mapping: FactoryMethod::using(method: 'of'));
+
+        /** @When a source with a boolean in the place of the size is hydrated */
+        $ribbon = $mapper->toObject(type: Ribbon::class, source: ['size' => true, 'color' => 'red']);
+
+        /** @Then the factory received it as a number */
+        self::assertSame(1, $ribbon->size);
+    }
+
     public function testToObjectWhenCompoundFactoryReordersBoundsThenInvariantIsEnforced(): void
     {
         /** @Given a mapper that builds Range through its multi-argument factory */
@@ -146,6 +192,22 @@ final class FactoryMappingTest extends TestCase
         self::assertEquals($original, $rebuilt);
     }
 
+    public function testToObjectWhenTextFeedsAUnionOfTheFactoryWithoutScalarsThenPhpRefusesIt(): void
+    {
+        /** @Given a mapper that builds a thermostat through its factory */
+        $mapper = Mapper::create()->withMapping(
+            type: Thermostat::class,
+            mapping: FactoryMethod::using(method: 'of')
+        );
+
+        /** @Then an exception naming the parameter and its type is raised */
+        $this->expectException(UnmappableSource::class);
+        $this->expectExceptionMessage('Argument #2 ($setting) must be of type');
+
+        /** @When a source with a text in the place of an array or a moment is hydrated */
+        $mapper->toObject(type: Thermostat::class, source: ['active' => true, 'setting' => 'warm']);
+    }
+
     public function testToObjectWhenMultiArgFactorySourceMissesKeyThenUnmappableSourceIsRaised(): void
     {
         /** @Given a mapper that builds Range through its multi-argument factory */
@@ -160,17 +222,11 @@ final class FactoryMappingTest extends TestCase
         $mapper->toObject(type: Range::class, source: ['lower_bound' => 1]);
     }
 
-    public function testToObjectWhenMultiArgFactorySourceIsJsonStringThenUnmappableSourceIsRaised(): void
+    public static function documentsDataProvider(): array
     {
-        /** @Given a mapper that builds Range through its multi-argument factory */
-        $mapper = Mapper::create()
-            ->withNaming(namingStrategy: SnakeCase::create())
-            ->withMapping(type: Range::class, mapping: FactoryMethod::using(method: 'of'));
-
-        /** @Then an unmappable-source exception is raised */
-        $this->expectException(UnmappableSource::class);
-
-        /** @When a multi-parameter factory is given a top-level JSON string source */
-        $mapper->toObject(type: Range::class, source: '{"lower_bound":1,"upper_bound":10}');
+        return [
+            'JSON text' => ['{"lower_bound":1,"upper_bound":10}'],
+            'iterable'  => [new ArrayIterator(['lower_bound' => 1, 'upper_bound' => 10])]
+        ];
     }
 }

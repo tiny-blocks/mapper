@@ -4,46 +4,50 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Metadata;
 
+use Error;
 use PropertyHookType;
-use ReflectionMethod;
 use ReflectionParameter;
 use ReflectionProperty;
+use Throwable;
+use TinyBlocks\Mapper\Exceptions\UnexpectedKey;
+use TinyBlocks\Mapper\Exceptions\UnknownSubtype;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
+use TinyBlocks\Mapper\Internal\InvalidValues;
 use TinyBlocks\Mapper\Internal\Refusal;
 use TinyBlocks\Mapper\Internal\Types\DeclaredType;
 use TinyBlocks\Mapper\Internal\Types\DeclaredTypes;
 use TinyBlocks\Mapper\Internal\Types\NullableType;
-use TypeError;
-use ValueError;
+
+use function is_null;
 
 final readonly class DeclaredProperty
 {
+    private const string NO_SLOT = "\0";
+
+    /** @param array<string, true> $converted */
     private function __construct(
         public string $name,
+        public string $slot,
         public DeclaredType $type,
-        private Refusal $refusal,
-        private ReflectionProperty $property,
+        public ReflectionProperty $property,
+        public array $converted,
         private ?ReflectionParameter $defaulted
     ) {
     }
 
-    public static function from(ReflectionProperty $property, ?ReflectionMethod $constructor): DeclaredProperty
+    public static function from(ReflectionProperty $property, ?ReflectionParameter $parameter): DeclaredProperty
     {
-        $name = $property->getName();
-        $promoted = $property->isPromoted()
-            ? array_find(
-                $constructor->getParameters(),
-                static fn(ReflectionParameter $parameter): bool => $parameter->getName() === $name
-            )
-            : null;
+        $type = DeclaredTypes::of(type: $property->getType(), owner: $property->class);
+        $isDefaulted = $property->isPromoted() && $parameter?->isDefaultValueAvailable();
 
         return new DeclaredProperty(
-            name: $name,
-            type: DeclaredTypes::of(type: $property->getType()),
-            refusal: Refusal::ofProperty(name: $name, type: $property->class),
+            name: $property->name,
+            slot: $property->hasHook(PropertyHookType::Get) ? self::NO_SLOT : $property->getMangledName(),
+            type: $type,
             property: $property,
-            defaulted: $promoted?->isDefaultValueAvailable() ? $promoted : null
+            converted: $type->convertedTypes(),
+            defaulted: $isDefaulted ? $parameter : null
         );
     }
 
@@ -52,27 +56,30 @@ final readonly class DeclaredProperty
         return $this->isComputed() ? ValueForm::COMPUTED : $this->type->form();
     }
 
-    public function assign(mixed $value, ValueReader $reader, object $instance): void
-    {
-        try {
-            $this->property->setValue($instance, $this->type->resolve(value: $value, reader: $reader));
-        } catch (UnmappableSource | TypeError | ValueError $failure) {
-            throw $this->refusal->causedBy(failure: $failure);
-        }
-    }
-
     public function resolve(mixed $value, ValueReader $reader): mixed
     {
         try {
             return $this->type->resolve(value: $value, reader: $reader);
-        } catch (UnmappableSource $failure) {
-            throw $this->refusal->causedBy(failure: $failure);
+        } catch (UnexpectedKey | UnknownSubtype | UnmappableSource $failure) {
+            throw $this->failureOf(failure: $failure, invalidValues: $reader->invalidValues);
         }
     }
 
-    public function valueOf(object $instance): mixed
+    public function valueOr(mixed $absent, object $instance): mixed
     {
-        return $this->property->getValue($instance);
+        try {
+            return $this->property->getValue($instance);
+        } catch (Error $failure) {
+            $loaded = match (true) {
+                $this->property->isLazy($instance),
+                $this->property->isInitialized($instance) => throw $failure,
+                default                                   => $this->property
+                    ->getDeclaringClass()
+                    ->initializeLazyObject($instance)
+            };
+
+            return $this->property->isInitialized($loaded) ? $this->property->getValue($loaded) : $absent;
+        }
     }
 
     public function complete(object $instance): void
@@ -82,9 +89,24 @@ final readonly class DeclaredProperty
         }
     }
 
+    public function failureOf(Throwable $failure, InvalidValues $invalidValues): Throwable
+    {
+        $refusal = Refusal::ofProperty(name: $this->name, type: $this->property->class);
+        $isRefused = $failure instanceof UnexpectedKey
+            || $failure instanceof UnknownSubtype
+            || $failure instanceof UnmappableSource
+            || $failure instanceof Error;
+
+        return $isRefused
+            ? $refusal->causedBy(failure: $failure)
+            : $invalidValues->failureOf(refusal: $refusal, failure: $failure);
+    }
+
     public function isComputed(): bool
     {
-        return $this->property->isVirtual() && !$this->property->hasHook(PropertyHookType::Set);
+        return $this->property->isVirtual()
+            && $this->property->hasHook(PropertyHookType::Get)
+            && !$this->property->hasHook(PropertyHookType::Set);
     }
 
     public function isNullable(): bool
@@ -94,7 +116,19 @@ final readonly class DeclaredProperty
 
     public function isOptional(): bool
     {
-        return !is_null($this->defaulted) || $this->property->hasDefaultValue();
+        return !is_null($this->defaulted) || $this->property->hasDefaultValue() || $this->isWriteOnly();
+    }
+
+    public function acceptsNull(): bool
+    {
+        return ($this->property->getSettableType()?->allowsNull() ?? true);
+    }
+
+    public function isWriteOnly(): bool
+    {
+        return $this->property->isVirtual()
+            && $this->property->hasHook(PropertyHookType::Set)
+            && !$this->property->hasHook(PropertyHookType::Get);
     }
 
     public function defaultValue(): mixed
@@ -114,8 +148,18 @@ final readonly class DeclaredProperty
 
     public function initializedValueOf(?object $instance): mixed
     {
-        return !is_null($instance) && $this->property->isInitialized($instance)
-            ? $this->property->getValue($instance)
-            : null;
+        if (is_null($instance)) {
+            return null;
+        }
+
+        if ($this->property->isInitialized($instance)) {
+            return $this->property->getValue($instance);
+        }
+
+        $class = $this->property->getDeclaringClass();
+        $isLazy = $class->isUninitializedLazyObject($instance)
+            || $class->initializeLazyObject($instance) !== $instance;
+
+        return $isLazy ? $this->valueOr(absent: null, instance: $instance) : null;
     }
 }

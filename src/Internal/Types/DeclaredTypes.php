@@ -14,18 +14,19 @@ final class DeclaredTypes
     {
     }
 
-    public static function of(?ReflectionType $type): DeclaredType
+    public static function of(?ReflectionType $type, string $owner): DeclaredType
     {
         if (!$type instanceof ReflectionNamedType) {
-            return new OpenType(form: ValueForm::of(type: $type));
+            return OpenType::from(type: $type);
         }
 
         $name = $type->getName();
         $declared = match (true) {
             $name === 'int'    => new IntegerType(),
             $name === 'bool'   => new BooleanType(),
-            $type->isBuiltin() => new BuiltinType(form: ValueForm::of(type: $type)),
-            default            => new ClassType(class: $name)
+            $name === 'string' => new TextType(),
+            $type->isBuiltin() => new BuiltinType(form: ValueForm::of(type: $type), name: $name),
+            default            => ClassType::named(name: $name, owner: $owner)
         };
 
         return $declared instanceof ClassType && $type->allowsNull() ? new NullableType(type: $declared) : $declared;

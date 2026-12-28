@@ -7,9 +7,12 @@ namespace Test\TinyBlocks\Mapper\Unit;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Mapper\Models\Amount;
 use Test\TinyBlocks\Mapper\Models\Currency;
+use Test\TinyBlocks\Mapper\Models\MemberIds;
 use Test\TinyBlocks\Mapper\Models\Notes;
 use Test\TinyBlocks\Mapper\Models\Refund;
 use Test\TinyBlocks\Mapper\Models\Refunds;
+use Test\TinyBlocks\Mapper\Models\Team;
+use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Mapper\Serializable;
 
@@ -25,6 +28,20 @@ final class IterableMappingTest extends TestCase
 
         /** @Then the elements are passed through unchanged */
         self::assertSame(['first note', 'second note'], $notes->toArray());
+    }
+
+    public function testToObjectWhenTextFeedsACollectionThenUnmappableSourceIsRaised(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @Then an exception naming the place of the collection is raised */
+        $this->expectException(UnmappableSource::class);
+        $template = 'Cannot map property "memberIds" of %s: Cannot map property "elements" of %s: ';
+        $this->expectExceptionMessage(sprintf($template, Team::class, MemberIds::class));
+
+        /** @When a team is hydrated with a text in the place of its members */
+        $mapper->toObject(type: Team::class, source: ['name' => 'main', 'memberIds' => 'm-1']);
     }
 
     public function testToJsonWhenCollectionTypedAsSerializableThenRespondsWithoutArguments(): void

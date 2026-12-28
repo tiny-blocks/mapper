@@ -21,7 +21,8 @@ final class Codec
      *
      * <p>The codec keeps the library decoupled from the mapped type: the consumer owns both conversions. It is
      * registered like any other mapping through {@see Mapper::withMapping()}. The encode closure drives every write
-     * of the type, nested or top-level. The decode closure drives the read when the type is mapped directly.</p>
+     * of the type, nested or top-level. The decode closure drives every read of it. A top-level list that holds only
+     * the scalar is opened when the parameter of the closure is a scalar.</p>
      *
      * @param Closure $decode Builds the object from the scalar. Signature: <code>fn(string|int $raw): object</code>.
      * @param Closure $encode Reduces the object to a scalar. Signature: <code>fn(object $value): string|int</code>.

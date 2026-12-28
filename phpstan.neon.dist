@@ -21,37 +21,107 @@ parameters:
           path: src/Internal/
         - identifier: missingType.generics
           path: tests/
-        # Reflection-driven mapping reads mixed values from untyped sources inside src/Internal/ and tests/.
-        - identifier: argument.type
-          path: src/Internal/
+        # The entries below name one file and the exact number of errors, so a new error of the same kind is
+        # reported. A value that comes from a source, from reflection, or from a method called by its name is
+        # mixed, and PHP checks its type where it is used.
         - identifier: argument.type
           path: tests/
-        # Reflection-driven mapping returns concrete types PHPStan cannot infer from mixed input, both
-        # inside src/Internal/ and on the public facade that forwards engine results (Mapper).
-        - identifier: return.type
-          path: src/Internal/
+        - identifier: argument.type
+          path: src/Internal/Context.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Deserialization/CollectionBuilder.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Deserialization/FactoryBuilder.php
+          count: 2
+        - identifier: argument.type
+          path: src/Internal/Deserialization/NumberBuilder.php
+          count: 2
+        - identifier: argument.type
+          path: src/Internal/Deserialization/TypeFactory.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Engine.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Excerpt.php
+          count: 2
+        - identifier: argument.type
+          path: src/Internal/Mappings/Layout/NestedNode.php
+          count: 2
+        - identifier: argument.type
+          path: src/Internal/Metadata/DescriptorFactory.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Metadata/DynamicProperties.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Serialization/DescribedWriter.php
+          count: 2
+        - identifier: argument.type
+          path: src/Internal/Serialization/NativeTextWriter.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Serialization/ValueWriter.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Types/ClassType.php
+          count: 1
+        - identifier: argument.type
+          path: src/Internal/Types/OpenType.php
+          count: 1
+        # What a factory, a codec, or a mapping of the user gives back is checked by the declared return type.
         - identifier: return.type
           path: src/Mapper.php
-        # Subtype and Layout mappings forward a class name resolved at runtime (from an untyped source
-        # or the target type string) into the generic reflectionRead, so PHPStan cannot bind the
-        # template type T. The forwarded value is always a valid class-string.
-        - identifier: argument.templateType
-          path: src/Internal/
-        # Reflection-driven mapping accesses offsets of sources whose runtime shape is mixed.
-        - identifier: offsetAccess.invalidOffset
-          path: src/Internal/
-        # Reflection-driven mapping invokes methods on values resolved at runtime from mixed.
-        - identifier: method.nonObject
-          path: src/Internal/
-        - identifier: instanceof.invalidExprType
-          path: src/Internal/
-        # The scalar-codec list on the class descriptor cannot carry its value type (PHPDoc on the
-        # src/Internal/ concrete descriptor is prohibited), so reading the decode and encode method
-        # names off each ScalarCodec is seen as property access on mixed.
-        - identifier: property.nonObject
+        - identifier: return.type
+          path: src/Internal/Context.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Deserialization/CollectionBuilder.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Deserialization/Resolvers/DateText.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Deserialization/Resolvers/DateTimeResolver.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Deserialization/Resolvers/EnumResolver.php
+          count: 1
+        - identifier: return.type
           path: src/Internal/Deserialization/Resolvers/ScalarCodecResolver.php
-        - identifier: property.nonObject
-          path: src/Internal/Serialization/ValueWriter.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Engine.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Mappings/CodecMapping.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Mappings/Layout/ColumnNode.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Mappings/Layout/JsonColumnNode.php
+          count: 1
+        - identifier: return.type
+          path: src/Internal/Serialization/NativeTextWriter.php
+          count: 1
+        # The kind of the class guarantees its single property, and a factory parameter always has a class.
+        - identifier: method.nonObject
+          path: src/Internal/Deserialization/FactoryParameter.php
+          count: 1
+        - identifier: method.nonObject
+          path: src/Internal/Metadata/Kind.php
+          count: 1
+        # The target type is a string of the engine, so the template type T of reflectionRead is not bound.
+        - identifier: argument.templateType
+          path: src/Internal/Context.php
+          count: 1
+        # The key of an iterable source can be of any type.
+        - identifier: offsetAccess.invalidOffset
+          path: src/Internal/Source.php
+          count: 1
         # Late static binding in the Refunds test fixture mirrors tiny-blocks/collection's extension-point shape.
         - identifier: new.static
           path: tests/Models/Refunds.php

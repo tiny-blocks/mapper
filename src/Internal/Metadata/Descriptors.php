@@ -6,6 +6,7 @@ namespace TinyBlocks\Mapper\Internal\Metadata;
 
 final class Descriptors
 {
+    /** @var array<string, ClassDescriptor> */
     private static array $cache = [];
 
     private function __construct()

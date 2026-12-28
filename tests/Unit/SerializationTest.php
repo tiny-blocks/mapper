@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Mapper\Models\Account;
 use Test\TinyBlocks\Mapper\Models\Address;
 use Test\TinyBlocks\Mapper\Models\Amount;
+use Test\TinyBlocks\Mapper\Models\Cabin;
 use Test\TinyBlocks\Mapper\Models\Charge;
 use Test\TinyBlocks\Mapper\Models\Cnpj;
 use Test\TinyBlocks\Mapper\Models\Contact;
@@ -17,6 +18,7 @@ use Test\TinyBlocks\Mapper\Models\Counter;
 use Test\TinyBlocks\Mapper\Models\Cpf;
 use Test\TinyBlocks\Mapper\Models\Currency;
 use Test\TinyBlocks\Mapper\Models\DebitCard;
+use Test\TinyBlocks\Mapper\Models\Lodger;
 use Test\TinyBlocks\Mapper\Models\MemberId;
 use Test\TinyBlocks\Mapper\Models\Money;
 use Test\TinyBlocks\Mapper\Models\Owner;
@@ -29,6 +31,7 @@ use Test\TinyBlocks\Mapper\Models\Refunds;
 use Test\TinyBlocks\Mapper\Models\Scalars;
 use Test\TinyBlocks\Mapper\Models\Severity;
 use Test\TinyBlocks\Mapper\Models\SpecializedTag;
+use Test\TinyBlocks\Mapper\Models\Stowaway;
 use Test\TinyBlocks\Mapper\Models\TaxId;
 use Test\TinyBlocks\Mapper\Models\Wallet;
 use Test\TinyBlocks\Mapper\Models\Workspace;
@@ -134,6 +137,24 @@ final class SerializationTest extends TestCase
             ],
             $array
         );
+    }
+
+    public function testToArrayWhenAPropertyIsNullThenItsClassIsNotLoaded(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @And a cabin with two empty places */
+        $cabin = new Cabin(name: 'north', lodger: null, stowaway: null);
+
+        /** @When the cabin is written */
+        $mapper->toArray(source: $cabin);
+
+        /** @Then the class of the first place was not needed */
+        self::assertFalse(class_exists(Stowaway::class, false));
+
+        /** @And neither was the interface of the second */
+        self::assertFalse(interface_exists(Lodger::class, false));
     }
 
     public function testToArrayWhenSingleValuePropertyThenValueIsUnwrapped(): void

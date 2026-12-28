@@ -155,7 +155,7 @@ final class InvalidSourceTest extends TestCase
 
         /** @Then an exception naming the column is raised */
         $this->expectException(UnmappableSource::class);
-        $this->expectExceptionMessage('Cannot read column "member": Cannot decode JSON source: Syntax error.');
+        $this->expectExceptionMessage('Cannot read column "member": Cannot decode JSON source: Syntax error');
 
         /** @When an Owner is hydrated from a row with malformed JSON */
         $mapper->toObject(type: Owner::class, source: ['name' => 'Alice', 'member' => '{oops']);

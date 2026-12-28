@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal;
 
+use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
+use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
 use TinyBlocks\Mapper\Internal\Metadata\Kind;
 
 final readonly class KeyPolicy
@@ -17,14 +19,25 @@ final readonly class KeyPolicy
         return new KeyPolicy(missingKeys: MissingKeys::ACCEPT, unknownKeys: UnknownKeys::ACCEPT);
     }
 
+    public function complete(
+        string $key,
+        object $instance,
+        DeclaredProperty $property,
+        ClassDescriptor $descriptor
+    ): void {
+        if ($property->isOptional()) {
+            $property->complete(instance: $instance);
+
+            return;
+        }
+
+        $missingKeys = $descriptor->kind === Kind::WRAPPER ? MissingKeys::REJECT : $this->missingKeys;
+        $missingKeys->report(key: $key, type: $descriptor->type);
+    }
+
     public function isLenient(): bool
     {
         return $this->missingKeys === MissingKeys::ACCEPT && $this->unknownKeys === UnknownKeys::ACCEPT;
-    }
-
-    public function missingKeysOf(Kind $kind): MissingKeys
-    {
-        return $kind === Kind::WRAPPER ? MissingKeys::REJECT : $this->missingKeys;
     }
 
     public function rejectingMissing(): KeyPolicy

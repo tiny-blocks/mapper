@@ -46,7 +46,7 @@ final class MappingContractTest extends TestCase
         $this->expectException(LogicException::class);
 
         /** @When the built-in mapping is read with the foreign context */
-        $mapping->read(source: ['type' => 'pix'], context: $context);
+        $mapping->read(['type' => 'pix'], $context);
     }
 
     public function testToArrayWhenCustomMappingDelegatesNestedToContextThenNestedIsSerialized(): void
