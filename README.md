@@ -11,6 +11,7 @@
         - [Missing keys](#missing-keys)
         - [rejectingMissingKeys](#rejectingmissingkeys)
         - [rejectingUnknownKeys](#rejectingunknownkeys)
+        - [rejectingInvalidValues](#rejectinginvalidvalues)
     + [Writing](#writing)
         - [toArray and toJson](#toarray-and-tojson)
         - [toArrayOrNull and toJsonOrNull](#toarrayornull-and-tojsonornull)
@@ -31,8 +32,10 @@
         - [Structured](#structured)
         - [Codec](#codec)
         - [ScalarCodec](#scalarcodec)
+        - [ConfigurableScalar](#configurablescalar)
     + [Polymorphic types](#polymorphic-types)
         - [Subtype](#subtype)
+        - [Subtype::from](#subtypefrom)
     + [Collections](#collections)
         - [IterableMappable](#iterablemappable)
         - [ElementType](#elementtype)
@@ -45,6 +48,7 @@
         - [toProperties](#toproperties)
     + [Custom mappings](#custom-mappings)
         - [withMapping](#withmapping)
+        - [hasMapping](#hasmapping)
         - [Mapping](#mapping)
         - [MappingContext](#mappingcontext)
     + [Integrating](#integrating)
@@ -138,17 +142,18 @@ $mapper->toObject(type: Money::class, source: '{"cents":"500","currency":"BRL"}'
 
 A value is converted to the type of its property only when nothing is lost:
 
-| Property                      | Value in the source                                                      |
-|-------------------------------|--------------------------------------------------------------------------|
-| `int`                         | An integer, a boolean, or a text that holds an integer. Not `12.7`.      |
-| `float`                       | A number, or a text that holds one.                                      |
-| `string`                      | A text, a number, or a boolean.                                          |
-| `bool`                        | A boolean, a number, or one of the texts below.                          |
-| Backed enum                   | The value of a case.                                                     |
-| Pure enum                     | The name of a case.                                                      |
-| Date                          | A date text or a Unix timestamp. An empty or impossible date is refused. |
-| Object                        | An array with its properties, or an instance of the class.               |
-| `array`, `mixed`, union types | Anything the type accepts, kept as it comes.                             |
+| Property         | Value in the source                                                      |
+|------------------|--------------------------------------------------------------------------|
+| `int`            | An integer, a boolean, or a text that holds an integer. Not `12.7`.      |
+| `float`          | A number, or a text that holds one.                                      |
+| `string`         | A text, a number, or a boolean.                                          |
+| `bool`           | A boolean, a number, or one of the texts below.                          |
+| Backed enum      | The value of a case.                                                     |
+| Pure enum        | The name of a case.                                                      |
+| Date             | A date text or a Unix timestamp. An empty or impossible date is refused. |
+| Object           | An array with its properties, or an instance of the class.               |
+| `array`, `mixed` | Anything the type accepts, kept as it comes.                             |
+| Union            | A value of one of its types, or one that converts to it without loss.    |
 
 * The texts `1`, `true`, `on`, and `yes` are true. `0`, `false`, `off`, `no`, and the empty text are false. Any other
   text is refused.
@@ -160,10 +165,12 @@ A value is converted to the type of its property only when nothing is lost:
 
 Raises `TinyBlocks\Mapper\Exceptions\UnmappableSource` when a value does not fit its property, the JSON is malformed, or
 the type cannot be instantiated. The message names the property, and `getPrevious()` returns the cause, if any. **The
-message can hold received values. Log it, and do not return it in the response of an API.**
+message can hold received values. Log it, and do not return it in the response of an API.** `MappingFailure` is the
+interface of this exception, of [UnexpectedKey](#rejectingunknownkeys), and of [UnknownSubtype](#subtype), so one
+`catch` takes every refused source.
 
 An exception raised by your own factory, codec, or mapping reaches the caller unchanged, except a native `TypeError` or
-`ValueError`, which becomes `UnmappableSource`.
+`ValueError`, which becomes `UnmappableSource`. See [rejectingInvalidValues](#rejectinginvalidvalues) to change it.
 
 #### toObjectOrNull
 
@@ -183,8 +190,8 @@ $mapper->toObject(type: Order::class, source: ['id' => 'ord-2'])->coupon; # null
 ```
 
 Without a default, the property stays uninitialized, which allows a partial read. PHP raises an `Error` when that
-property is read or written. A [single-property object](#single-property-objects) and a [factory](#validating) refuse
-the source instead.
+property is read, and a write leaves it out. A [single-property object](#single-property-objects) and a
+[factory](#validating) refuse the source instead.
 
 In a child class with a constructor of its own, that constructor gives the defaults of the promoted properties it
 inherits.
@@ -209,8 +216,19 @@ $mapper->rejectingUnknownKeys()->toObject(type: Money::class, source: $source);
 # Raises UnexpectedKey: Unknown source key "admin" while mapping Money.
 ```
 
-Raises `TinyBlocks\Mapper\Exceptions\UnexpectedKey`. A [FactoryMethod](#factorymethod) with one parameter takes the
-whole source as its value, so no key of that source is unknown.
+Raises `TinyBlocks\Mapper\Exceptions\UnexpectedKey`. A [FactoryMethod](#factorymethod) with one parameter that accepts
+an array takes the whole source as its value, so no key of that source is unknown.
+
+#### rejectingInvalidValues
+
+Turns an exception of your own factory, codec, mapping, or set hook into `UnmappableSource`, as for any other refused
+value. The message names the place, and `getPrevious()` leads to your exception. An `Error` is not turned. With the
+`Price` of [FactoryMethod](#factorymethod):
+
+```php
+$mapper->rejectingInvalidValues()->toObject(type: Price::class, source: ['cents' => -1]);
+# Raises UnmappableSource: Cannot map the source to Price: A price cannot be negative.
+```
 
 ### Writing
 
@@ -228,14 +246,18 @@ $mapper->toJson(source: $order->total);  # {"cents":500,"currency":"BRL"}
 | Backed enum                                        | The value of the case.                                       |
 | Pure enum                                          | The name of the case.                                        |
 | Date                                               | ISO 8601 text in seconds, with its offset.                   |
+| Time zone, `Uri`, or `Url`                         | Its text.                                                    |
 | Array or `Traversable`                             | Its elements, under their keys.                              |
 | [Single-property object](#single-property-objects) | The value it holds.                                          |
 | Any other object                                   | Its properties by name, private and inherited ones included. |
 
+**A `DateInterval` is written as an empty array, without an error.** Register a [Codec](#codec) for it.
+
 A property that is computed by a `get` hook is written and never read. `toArray` puts a value that is not an array, such
 as a date, in a list with one element.
 
-`toJson` raises `UnmappableSource` for a value that JSON cannot hold, such as `INF` or a text that is not valid UTF-8.
+Both raise `UnmappableSource` for an object that contains itself, and `toJson` also for a value that JSON cannot hold,
+such as `INF` or a text that is not valid UTF-8.
 
 #### toArrayOrNull and toJsonOrNull
 
@@ -280,7 +302,8 @@ $mapper->toArray(source: $stock, configuration: Configuration::default()->discar
 
 #### preservingMicroseconds
 
-Writes dates with their microseconds. A date written by a [codec](#codec) keeps the format of the codec.
+Writes dates with their microseconds. A date written by a [codec](#codec) keeps the format of the codec, unless its
+class is a [ConfigurableScalar](#configurablescalar).
 
 ```php
 $mapper->toArray(source: $order->placedAt, configuration: Configuration::default()->preservingMicroseconds());
@@ -291,13 +314,14 @@ $mapper->toArray(source: $order->placedAt, configuration: Configuration::default
 
 A class that writes itself can accept a `Configuration` and apply it with these methods.
 
-| Method                  | Returns                                                       |
-|-------------------------|---------------------------------------------------------------|
-| `omits(field:)`         | Whether the property is omitted.                              |
-| `omitsNulls()`          | Whether null properties are omitted.                          |
-| `retainFields(fields:)` | The array without the omitted properties.                     |
-| `arrangeKeys(values:)`  | The array as it is, or as a list when the keys are discarded. |
-| `formatDate(date:)`     | The date as text, in seconds or in microseconds.              |
+| Method                    | Returns                                                       |
+|---------------------------|---------------------------------------------------------------|
+| `omits(field:)`           | Whether the property is omitted.                              |
+| `omitsNulls()`            | Whether null properties are omitted.                          |
+| `retainFields(fields:)`   | The array without the omitted properties.                     |
+| `arrangeKeys(values:)`    | The array as it is, or as a list when the keys are discarded. |
+| `formatDate(date:)`       | The date as text, in seconds or in microseconds.              |
+| `preservesMicroseconds()` | Whether dates are written with their microseconds.            |
 
 ```php
 Configuration::default()->omitting('id')->retainFields(fields: ['id' => 7, 'name' => 'Ada']); # ['name' => 'Ada']
@@ -456,9 +480,8 @@ try {
 }
 ```
 
-* A factory with several parameters needs an array. Decode a JSON text before passing it to `toObject`.
-* A factory with one parameter receives the whole source. Pass the value alone, as in `'ada@example.com'`, and not an
-  array with the name of the property.
+* A factory with one parameter reads a text as the value itself, and not as JSON. When the parameter accepts an array,
+  it receives the whole array.
 
 #### Factory
 
@@ -503,7 +526,8 @@ try {
   an array with the name of the property.
 * In that class, a variadic parameter reads a list and converts each element to the type of the parameter. See
   [Other iterables](#other-iterables).
-* **A subclass does not inherit the attribute.** Repeat it there, or the rules do not run for the subclass.
+* **A subclass inherits none of `#[Factory]`, `#[ElementType]`, and `#[ScalarCodec]`.** Repeat the attribute there, or
+  it does not apply to the subclass.
 
 ### Value objects
 
@@ -549,8 +573,8 @@ $mapper->toObject(type: Email::class, source: ['value' => 'ada@example.com'])->v
   `UnmappableSource` when there is none.
 * When the property holds an array, the whole source is its value, so **a map with a misspelled key becomes the value**.
   A map that has the name of the property as a key is read by that key, and its other keys are ignored. Use
-  [rejectingMissingKeys](#rejectingmissingkeys) to refuse a map without the name, or [Structured](#structured) to write
-  the name always.
+  [rejectingMissingKeys](#rejectingmissingkeys) or [rejectingUnknownKeys](#rejectingunknownkeys) to refuse a map without
+  the name, even one that the mapper wrote, or [Structured](#structured) to write the name always.
 * A list with one element is refused by `toObject` when it has two readings: any single value for a property that accepts
   both a scalar and an array, as `mixed` does, and `[null]` for a nullable array. Use the name of the property.
 * An object whose single property is a collection, or an object with several properties, keeps its shape.
@@ -622,8 +646,7 @@ $mapper->toArray(source: $booking); # ['room' => '101', 'checkIn' => '2026-05-23
 $mapper->toArray(source: $mapper->toObject(type: Day::class, source: '2026-05-23')); # ['2026-05-23']
 ```
 
-`decode` receives the source as it comes. To read the object alone, pass the scalar, and not the list that `toArray`
-returns.
+`decode` receives the source as it comes, so a JSON text is not decoded before it.
 
 #### ScalarCodec
 
@@ -676,9 +699,56 @@ $mapper->toArray(source: $release);                                 # ['name' =>
 $mapper->toObject(type: Version::class, source: ['v8'])->toLabel(); # v8
 ```
 
-A read uses the attribute whose `decode` parameter has exactly the type of the source, and raises `UnmappableSource`
-when there is none. A text passed to `toObject` reaches `decode` as it is, without being read as JSON. A write uses the
-first attribute.
+A read uses the attribute whose `decode` parameter has the type of the source, or else the first one that accepts it. It
+raises `UnmappableSource` when there is none. A text passed to `toObject` reaches `decode` as it is, without being read
+as JSON. A write uses the first attribute.
+
+#### ConfigurableScalar
+
+Implement this interface in a class with `#[ScalarCodec]` that holds a date, so that it keeps its microseconds under
+[preservingMicroseconds](#preservingmicroseconds). `toScalar` takes the place of `encode` only when that option is on.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\ConfigurableScalar;
+use TinyBlocks\Mapper\Configuration;
+use TinyBlocks\Mapper\Mapper;
+use TinyBlocks\Mapper\ScalarCodec;
+
+#[ScalarCodec(decode: 'fromText', encode: 'toText')]
+final readonly class Checkpoint implements ConfigurableScalar
+{
+    private function __construct(private DateTimeImmutable $moment)
+    {
+    }
+
+    public static function fromText(string $text): Checkpoint
+    {
+        return new Checkpoint(moment: new DateTimeImmutable($text));
+    }
+
+    public function toText(): string
+    {
+        return $this->moment->format(DATE_ATOM);
+    }
+
+    public function toScalar(Configuration $configuration): string
+    {
+        return $configuration->formatDate(date: $this->moment);
+    }
+}
+
+$mapper = Mapper::create();
+$checkpoint = Checkpoint::fromText(text: '2026-01-01T10:00:00.123456+00:00');
+
+$mapper->toArray(source: $checkpoint); # ['2026-01-01T10:00:00+00:00']
+
+$mapper->toArray(source: $checkpoint, configuration: Configuration::default()->preservingMicroseconds());
+# ['2026-01-01T10:00:00.123456+00:00']
+```
 
 ### Polymorphic types
 
@@ -737,6 +807,21 @@ $lenient->toObject(type: PaymentMethod::class, source: ['type' => 'cash'])->barc
   is no `default`. A write raises it for an object of a class that is not in `types`.
 * `Subtype::by` raises `TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase` when two classes have the same value, and
   `withMapping` raises it when a class does not extend the registered type.
+* **The field replaces a property of the same name on a write.** Choose a name that no class uses for something else.
+
+#### Subtype::from
+
+Chooses the value of each class, for a contract that has values of its own. The value stays the same when a class is
+renamed. With two values for one class, both are read and the first is written.
+
+```php
+$cases = Subtype::from(cases: ['cc' => CreditCard::class, 'slip' => BankSlip::class], field: 'type', default: null);
+$chosen = Mapper::create()->withMapping(type: PaymentMethod::class, mapping: $cases);
+
+$chosen->toArray(source: new CreditCard(token: 'tok-1')); # ['token' => 'tok-1', 'type' => 'cc']
+```
+
+A `default` of null refuses an unknown value, as an omitted one does in [Subtype](#subtype).
 
 ### Collections
 
@@ -889,6 +974,8 @@ $mapper->toArray(source: new Studio(name: 'South', mainCamera: null));
 * An absent column takes the default of its property, or is read as null. A property that has no default and does not
   allow null raises `UnmappableSource`.
 * A type with a [Codec](#codec) or a [ScalarCodec](#scalarcodec) takes a single column.
+* **A nested type with a [Subtype](#subtype) or a [Mapping](#mapping) of your own does not write its columns.** Declare
+  a [JsonColumn](#jsoncolumn) for it, or the data of the concrete class is lost.
 * `omitting` and `omittingNulls` leave out columns, and `rejectingUnknownKeys` refuses a column of no property.
 
 #### paths
@@ -974,8 +1061,7 @@ Raises `UnmappableSource`, with the name of the column, when the JSON is malform
 #### Layout with a factory
 
 Builds the object of the row through one of its public static methods, as [FactoryMethod](#factorymethod) does. The
-second argument of `Layout::from` names the method. An absent column takes the default of the property, and not the one
-of the parameter.
+second argument of `Layout::from` names the method.
 
 ```php
 <?php
@@ -1038,7 +1124,7 @@ Mapper::create()->toProperties(type: Product::class, paths: ['name' => 'title'],
 
 * A property with no column in the row is left out, and a column of no property is ignored. A null column gives a null.
 * Objects, enums, and dates are built. **Scalars are not converted**, so the text `'90'` stays a text for an integer
-  property. Only the text of a boolean is.
+  property. Only a value that PHP would alter is, such as the text of a boolean.
 * Raises `RecursiveLayout` and `UnmappableSource` as a `Layout` does.
 
 ### Custom mappings
@@ -1056,6 +1142,33 @@ implement it. The exact class wins over a parent.
 | [Subtype](#subtype)             | Pick a concrete class by a field.               |
 | [Layout](#layout)               | Map a flat row to a nested object.              |
 | [Mapping](#mapping)             | Write a rule of your own.                       |
+
+#### hasMapping
+
+Tells whether a registered mapping applies to a type. Use it to add a rule of your own to a mapper that you receive,
+without replacing the one it has. The attributes of a class are not mappings of the mapper, so they do not count.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\Codec;
+use TinyBlocks\Mapper\Mapper;
+
+$codec = Codec::from(
+    decode: static fn(string $duration): DateInterval => new DateInterval(duration: $duration),
+    encode: static fn(DateInterval $interval): string => $interval->format('P%yY%mM%dDT%hH%iM%sS')
+);
+
+$received = Mapper::create();
+$completed = $received->hasMapping(type: DateInterval::class)
+    ? $received
+    : $received->withMapping(type: DateInterval::class, mapping: $codec);
+
+$received->hasMapping(type: DateInterval::class);  # false
+$completed->hasMapping(type: DateInterval::class); # true
+```
 
 #### Mapping
 
@@ -1164,6 +1277,8 @@ $contact->toJson(configuration: Configuration::default()->omittingNulls()); # {"
 * These methods use the names of the properties as keys and know no registered mapping. To apply a naming strategy or a
   mapping, pass the object to a configured `Mapper`.
 * They keep the shape of a class with a single property, which a `Mapper` writes as the value alone.
+* They read and write the properties one by one, without `#[ScalarCodec]` or `createFrom`. Use a `Mapper` for a class
+  that has them.
 * `Mappable` joins two interfaces that can be used apart: `Serializable`, with `toArray` and `toJson`, and
   `Deserializable`, with `buildFrom`.
 

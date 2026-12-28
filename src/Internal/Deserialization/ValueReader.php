@@ -4,112 +4,69 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Deserialization;
 
-use TinyBlocks\Mapper\Exceptions\UnmappableSource;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\DateTimeResolver;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\EnumResolver;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\ScalarCodecResolver;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\WrapperResolver;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\NullResolver;
+use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\TypeResolver;
 use TinyBlocks\Mapper\Internal\Engine;
-use TinyBlocks\Mapper\Internal\KeyPolicy;
-use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
+use TinyBlocks\Mapper\Internal\InvalidValues;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\Kind;
-use TinyBlocks\Mapper\Internal\Metadata\SourceKeys;
 use TinyBlocks\Mapper\Internal\Source;
 
-final readonly class ValueReader
+use function is_array;
+use function is_null;
+use function is_object;
+use function is_string;
+
+final class ValueReader
 {
-    private EnumResolver $enums;
+    /** @var array<string, ObjectBuilder> */
+    private array $builders = [];
 
-    private DateTimeResolver $dates;
+    /** @var array<string, TypeResolver> */
+    private array $resolvers = [];
 
-    private ScalarCodecResolver $codecs;
-
-    private ObjectReader $objects;
-
-    private ObjectBuilders $builders;
-
-    private WrapperResolver $wrappers;
-
-    public function __construct(
-        private Engine $engine,
-        private MappingRegistry $registry,
-        KeyPolicy $keyPolicy,
-        SourceKeys $sourceKeys
-    ) {
-        $this->enums = new EnumResolver();
-        $this->dates = new DateTimeResolver();
-        $this->codecs = new ScalarCodecResolver();
-        $this->builders = new ObjectBuilders(
-            hydrator: new Hydrator(keyPolicy: $keyPolicy, sourceKeys: $sourceKeys, valueReader: $this),
-            factories: new FactoryBuilder(
-                naming: $engine->strategy(),
-                keyPolicy: $keyPolicy,
-                sourceKeys: $sourceKeys,
-                valueReader: $this
-            )
-        );
-        $this->wrappers = new WrapperResolver(builders: $this->builders);
-        $this->objects = new ObjectReader(
-            builders: $this->builders,
-            collections: new CollectionReader(elementReader: new ElementReader(engine: $engine, valueReader: $this)),
-            writtenForms: new WrittenForms(keyPolicy: $keyPolicy, sourceKeys: $sourceKeys)
-        );
+    public function __construct(private readonly Engine $engine, public readonly InvalidValues $invalidValues)
+    {
     }
 
     public function read(string $type, mixed $source): object
     {
         $descriptor = Descriptors::of(type: $type);
+        $isDecoded = is_array($source) || $descriptor->kind === Kind::SCALAR_CODEC;
+        $entries = $isDecoded ? $source : Source::normalize(source: $source);
+        $isOpened = is_array($entries) && $descriptor->kind->hasScalarForm();
 
-        if (!$descriptor->kind->hasScalarForm()) {
-            return $this->objects->read(source: $source, descriptor: $descriptor);
-        }
-
-        $isDecoded = is_array($source) || $descriptor->kind !== Kind::SCALAR_CODEC;
-        $value = $isDecoded ? $descriptor->open(source: Source::normalize(source: $source)) : $source;
-
-        return is_array($value) && $descriptor->kind === Kind::WRAPPER
-            ? $this->objects->read(source: $value, descriptor: $descriptor)
-            : $this->resolve(type: $type, value: $value);
+        return $this->resolve(type: $type, value: $isOpened ? $descriptor->open(source: $entries) : $entries);
     }
 
     public function resolve(string $type, mixed $value): object
     {
-        if ($value instanceof $type) {
+        if (is_object($value) && $value instanceof $type) {
             return $value;
         }
 
         if (is_null($value)) {
-            $template = 'Cannot resolve %s from null.';
-
-            throw new UnmappableSource(message: sprintf($template, $type));
+            return new NullResolver(reader: $this, registry: $this->engine->registry())->resolve(type: $type);
         }
 
-        if (!is_null($this->registry->find(type: $type))) {
-            return $this->engine->read(type: $type, source: $value);
-        }
+        $resolver = $this->resolvers[$type] ??= $this->engine->resolverOf(type: $type);
 
-        $descriptor = Descriptors::of(type: $type);
-
-        return match ($descriptor->kind) {
-            Kind::PURE_ENUM, Kind::BACKED_ENUM => $this->enums->resolve(value: $value, descriptor: $descriptor),
-            Kind::DATE_TIME                    => $this->dates->resolve(value: $value, descriptor: $descriptor),
-            Kind::SCALAR_CODEC                 => $this->codecs->resolve(value: $value, descriptor: $descriptor),
-            default                            => is_iterable($value)
-                ? $this->objects->read(source: $value, descriptor: $descriptor)
-                : $this->wrappers->resolve(value: $value, descriptor: $descriptor)
-        };
+        return $resolver->resolve(value: $value);
     }
 
-    /**
-     * @template T of object
-     * @param class-string<T> $type
-     * @return T
-     */
-    public function reflectionRead(string $type, array $source): object
+    public function builderOf(string $type): ObjectBuilder
     {
-        $descriptor = Descriptors::of(type: $type);
+        return $this->builders[$type] ??= new ObjectBuilders(engine: $this->engine, valueReader: $this)->of(
+            descriptor: Descriptors::of(type: $type)
+        );
+    }
 
-        return $this->builders->of(descriptor: $descriptor)->fromEntries(source: $source, descriptor: $descriptor);
+    public function resolveElement(string $type, mixed $element): object
+    {
+        $isDocument = is_string($element) && !Descriptors::of(type: $type)->kind->hasScalarForm();
+
+        return $isDocument
+            ? $this->engine->read(type: $type, source: $element)
+            : $this->resolve(type: $type, value: $element);
     }
 }

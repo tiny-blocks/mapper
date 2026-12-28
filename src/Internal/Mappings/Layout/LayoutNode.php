@@ -35,23 +35,7 @@ interface LayoutNode
     /**
      * Returns the columns backing this position.
      *
-     * @return list<string> The column names.
+     * @return Columns The columns.
      */
-    public function columns(): array;
-
-    /**
-     * Tells whether every column backing this position is null or absent in the flat row.
-     *
-     * @param array<int|string, mixed> $row The flat input row.
-     * @return bool True when no backing column holds a value, false otherwise.
-     */
-    public function isNullIn(array $row): bool;
-
-    /**
-     * Tells whether at least one column backing this position exists in the flat row.
-     *
-     * @param array<int|string, mixed> $row The flat input row.
-     * @return bool True when a backing column is present, false otherwise.
-     */
-    public function isPresentIn(array $row): bool;
+    public function columns(): Columns;
 }

@@ -15,6 +15,10 @@ use TinyBlocks\Mapper\MappingContext;
 
 final readonly class SubtypeMapping implements Mapping
 {
+    /**
+     * @param array<int|string, string> $cases
+     * @param (Closure(): object)|null $default
+     */
     public function __construct(private array $cases, private string $field, private ?Closure $default)
     {
     }
@@ -22,28 +26,25 @@ final readonly class SubtypeMapping implements Mapping
     public function read(mixed $source, MappingContext $context): object
     {
         $engineContext = Context::cast(context: $context);
-        $normalized = Source::normalize(source: $source);
-        $value = ($normalized[$this->field] ?? null);
-        $concrete = is_string($value) ? ($this->cases[$value] ?? null) : null;
+        $entries = Source::normalize(source: $source);
+        $concrete = $this->caseIn(entries: $entries);
 
-        if (is_null($concrete)) {
-            if (!is_null($this->default)) {
-                return ($this->default)();
-            }
-
-            $template = 'No subtype case matches value "%s" for field "%s".';
-
-            throw new UnknownSubtype(
-                message: sprintf($template, new ReceivedValue(value: $value)->toString(), $this->field)
+        if (!is_null($concrete)) {
+            return $engineContext->registry()->caseOf(type: $concrete)->readCase(
+                type: $concrete,
+                context: $engineContext,
+                entries: $this->unmarked(type: $concrete, context: $engineContext, entries: $entries)
             );
         }
 
-        $isDeclared = in_array($this->field, $engineContext->sourceKeys(type: $concrete), true);
+        if (!is_null($this->default)) {
+            return ($this->default)();
+        }
 
-        return $engineContext->reflectionRead(
-            type: $concrete,
-            source: $isDeclared ? $normalized : array_diff_key($normalized, [$this->field => $value])
-        );
+        $value = new ReceivedValue(value: ($entries[$this->field] ?? null))->toString();
+        $template = 'No subtype case matches value "%s" for field "%s".';
+
+        throw new UnknownSubtype(message: sprintf($template, $value, $this->field));
     }
 
     public function write(object $subject, MappingContext $context): mixed
@@ -58,12 +59,36 @@ final readonly class SubtypeMapping implements Mapping
         if (is_null($caseValue)) {
             $template = 'No subtype case matches concrete class %s for field "%s".';
 
-            throw new UnknownSubtype(message: sprintf($template, $subject::class, $this->field));
+            throw new UnknownSubtype(message: sprintf($template, get_debug_type($subject), $this->field));
         }
 
         $serialized[$this->field] = $caseValue;
 
         return $serialized;
+    }
+
+    public function caseIn(array $entries): ?string
+    {
+        $value = ($entries[$this->field] ?? null);
+
+        return is_string($value) || is_int($value) ? ($this->cases[$value] ?? null) : null;
+    }
+
+    public function covers(string $type): bool
+    {
+        return in_array($type, $this->cases, true);
+    }
+
+    public function unmarked(string $type, Context $context, array $entries): array
+    {
+        return in_array($this->field, $context->sourceKeys(type: $type), true)
+            ? $entries
+            : array_diff_key($entries, array_flip([$this->field]));
+    }
+
+    public function isMarkedIn(array $entries): bool
+    {
+        return array_key_exists($this->field, $entries);
     }
 
     public function ensureCasesAreSubtypesOf(string $root): void

@@ -19,6 +19,6 @@ enum MissingKeys: string
 
         $template = 'Missing source key "%s" while mapping %s.';
 
-        throw new UnmappableSource(message: sprintf($template, $key, $type));
+        throw new UnmappableSource(message: sprintf($template, $key, new TypeName(type: $type)->toString()));
     }
 }

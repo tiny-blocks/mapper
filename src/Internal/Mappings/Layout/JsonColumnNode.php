@@ -9,6 +9,10 @@ use TinyBlocks\Mapper\Internal\Context;
 use TinyBlocks\Mapper\Internal\Json;
 use TinyBlocks\Mapper\Internal\MissingKeys;
 
+use function is_null;
+use function is_string;
+use function sprintf;
+
 final readonly class JsonColumnNode implements LayoutNode
 {
     public function __construct(private string $column)
@@ -40,18 +44,8 @@ final readonly class JsonColumnNode implements LayoutNode
             : [$this->column => Json::encode(value: $written)];
     }
 
-    public function columns(): array
+    public function columns(): Columns
     {
-        return [$this->column];
-    }
-
-    public function isNullIn(array $row): bool
-    {
-        return !isset($row[$this->column]);
-    }
-
-    public function isPresentIn(array $row): bool
-    {
-        return array_key_exists($this->column, $row);
+        return Columns::named($this->column);
     }
 }

@@ -8,30 +8,42 @@ use TinyBlocks\Mapper\Internal\Context;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
 use TinyBlocks\Mapper\Internal\MissingKeys;
 
+use function array_filter;
+use function array_map;
+use function in_array;
+
 final readonly class NestedNode implements LayoutNode
 {
-    private array $columns;
+    private Columns $columns;
 
     private array $children;
 
+    private array $written;
+
+    private array $hydrated;
+
     public function __construct(LayoutChild ...$children)
     {
-        $columns = [];
-
-        foreach ($children as $child) {
-            array_push($columns, ...$child->node->columns());
-        }
-
-        $this->columns = $columns;
+        $this->columns = Columns::joining(
+            ...array_map(static fn(LayoutChild $child): Columns => $child->columns, $children)
+        );
         $this->children = $children;
+        $this->written = array_filter(
+            $children,
+            static fn(LayoutChild $child): bool => !$child->property->isWriteOnly()
+        );
+        $this->hydrated = array_filter(
+            $children,
+            static fn(LayoutChild $child): bool => !$child->property->isComputed()
+        );
     }
 
     public function read(array $row, MissingKeys $missingKeys): array
     {
         $nested = [];
 
-        foreach ($this->children as $child) {
-            if (!$child->property->isComputed()) {
+        foreach ($this->hydrated as $child) {
+            if (!$child->isLeftOutOf(row: $row)) {
                 $nested[$child->sourceKey] = $child->read(row: $row, missingKeys: $missingKeys);
             }
         }
@@ -43,7 +55,7 @@ final readonly class NestedNode implements LayoutNode
     {
         $flat = [];
 
-        foreach ($context->retainFields(fields: $this->children) as $child) {
+        foreach ($context->retainFields(fields: $this->written) as $child) {
             $extracted = $child->property->initializedValueOf(instance: $value);
 
             foreach ($child->node->write(value: $extracted, context: $context) as $column => $entry) {
@@ -54,14 +66,9 @@ final readonly class NestedNode implements LayoutNode
         return $flat;
     }
 
-    public function columns(): array
+    public function columns(): Columns
     {
         return $this->columns;
-    }
-
-    public function isNullIn(array $row): bool
-    {
-        return array_all($this->children, static fn(LayoutChild $child): bool => $child->node->isNullIn(row: $row));
     }
 
     public function arguments(array $row, MissingKeys $missingKeys, ValueReader $valueReader): array
@@ -69,7 +76,7 @@ final readonly class NestedNode implements LayoutNode
         $arguments = [];
 
         foreach ($this->children as $child) {
-            if (!$child->node->isPresentIn(row: $row)) {
+            if (!$child->columns->arePresentIn(row: $row)) {
                 continue;
             }
 
@@ -82,8 +89,14 @@ final readonly class NestedNode implements LayoutNode
         return $arguments;
     }
 
-    public function isPresentIn(array $row): bool
+    public function withoutUnset(array $row, array $keys, array $entries): array
     {
-        return array_any($this->children, static fn(LayoutChild $child): bool => $child->node->isPresentIn(row: $row));
+        foreach ($this->hydrated as $child) {
+            if (in_array($child->sourceKey, $keys, true) && $child->isUnsetIn(row: $row)) {
+                unset($entries[$child->sourceKey]);
+            }
+        }
+
+        return $entries;
     }
 }

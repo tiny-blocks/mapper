@@ -13,6 +13,8 @@ use Test\TinyBlocks\Mapper\Models\Journal;
 use Test\TinyBlocks\Mapper\Models\LifetimePlan;
 use Test\TinyBlocks\Mapper\Models\Order;
 use Test\TinyBlocks\Mapper\Models\Parcel;
+use Test\TinyBlocks\Mapper\Models\Recipient;
+use Test\TinyBlocks\Mapper\Models\Rectangle;
 use Test\TinyBlocks\Mapper\Models\Subscription;
 use TinyBlocks\Mapper\Exceptions\UnexpectedKey;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
@@ -40,6 +42,20 @@ final class MissingKeysTest extends TestCase
         self::assertNotSame($base, $strict);
     }
 
+    public function testToObjectWhenComputedColumnIsAbsentThenItIsNotRequired(): void
+    {
+        /** @Given a strict mapper with a Layout on Rectangle, whose unit is computed */
+        $mapper = Mapper::create()
+            ->withMapping(type: Rectangle::class, mapping: Layout::from(paths: []))
+            ->rejectingMissingKeys();
+
+        /** @When a row without the unit is read */
+        $rectangle = $mapper->toObject(type: Rectangle::class, source: ['width' => 2, 'height' => 3]);
+
+        /** @Then the rectangle is built */
+        self::assertEquals(new Rectangle(width: 2, height: 3), $rectangle);
+    }
+
     public function testToObjectWhenPropertyDeclaresItsOwnDefaultThenItIsKept(): void
     {
         /** @Given a mapper that rejects missing keys */
@@ -63,6 +79,19 @@ final class MissingKeysTest extends TestCase
 
         /** @Then the default object is not shared */
         self::assertNotSame($first->entries, $second->entries);
+    }
+
+    public function testToObjectWhenTheKeyOfTheOnlyPropertyIsAbsentThenItIsNamed(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @Then an exception naming the missing key is raised */
+        $this->expectException(UnmappableSource::class);
+        $this->expectExceptionMessage('Missing source key "handle"');
+
+        /** @When a Recipient is hydrated from an array with another key */
+        $mapper->toObject(type: Recipient::class, source: ['name' => 'ada']);
     }
 
     public function testToObjectWhenOptionalKeyIsPresentThenItsValueWinsOverTheDefault(): void

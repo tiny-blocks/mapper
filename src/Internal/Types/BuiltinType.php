@@ -7,9 +7,11 @@ namespace TinyBlocks\Mapper\Internal\Types;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
 use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 
+use function in_array;
+
 final readonly class BuiltinType implements DeclaredType
 {
-    public function __construct(private ValueForm $form)
+    public function __construct(private ValueForm $form, private string $name)
     {
     }
 
@@ -26,6 +28,16 @@ final readonly class BuiltinType implements DeclaredType
     public function className(): ?string
     {
         return null;
+    }
+
+    public function isAcyclic(string ...$visited): bool
+    {
+        return !in_array($this->name, ['array', 'mixed', 'object', 'iterable'], true);
+    }
+
+    public function convertedTypes(): array
+    {
+        return [];
     }
 
     public function reducesToScalar(string ...$visited): bool

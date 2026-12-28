@@ -11,6 +11,7 @@ enum UnknownKeys: string
     case ACCEPT = 'accept';
     case REJECT = 'reject';
 
+    /** @param array<int|string, string> $keys */
     public function report(array $keys, string $type, array $source): void
     {
         if ($this === self::ACCEPT) {
@@ -25,6 +26,10 @@ enum UnknownKeys: string
 
         $template = 'Unknown source key "%s" while mapping %s.';
 
-        throw new UnexpectedKey(message: sprintf($template, $unknown, $type));
+        throw new UnexpectedKey(message: sprintf(
+            $template,
+            new ReceivedValue(value: $unknown)->toString(),
+            new TypeName(type: $type)->toString()
+        ));
     }
 }

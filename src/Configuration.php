@@ -6,6 +6,7 @@ namespace TinyBlocks\Mapper;
 
 use DateTimeInterface;
 use TinyBlocks\Mapper\Internal\DatePrecision;
+use TinyBlocks\Mapper\Internal\Source;
 
 /**
  * Per-call serialization options: key preservation, omitted fields, null omission, and date precision.
@@ -58,7 +59,7 @@ final readonly class Configuration
     {
         return new Configuration(
             datePrecision: $this->datePrecision,
-            omittedFields: [...$this->omittedFields, ...array_fill_keys($fields, true)],
+            omittedFields: ($this->omittedFields + array_fill_keys($fields, true)),
             keyPreservation: $this->keyPreservation,
             nullPreservation: $this->nullPreservation
         );
@@ -88,12 +89,18 @@ final readonly class Configuration
     /**
      * Returns the given iterable with keys arranged per the configured key preservation.
      *
-     * @param array<int|string, mixed> $values The serialized iterable.
+     * <p>An integer key that repeats renumbers the integer keys, so that no value is lost.</p>
+     *
+     * @param iterable<int|string, mixed> $values The serialized iterable.
      * @return array<int|string, mixed> The values keyed per the configured preservation.
      */
-    public function arrangeKeys(array $values): array
+    public function arrangeKeys(iterable $values): array
     {
-        return $this->keyPreservation->shouldPreserveKeys() ? $values : array_values($values);
+        return match (true) {
+            !$this->keyPreservation->shouldPreserveKeys() => iterator_to_array($values, false),
+            is_array($values)                             => $values,
+            default                                       => Source::entriesOf(elements: $values)
+        };
     }
 
     /**
@@ -136,6 +143,16 @@ final readonly class Configuration
             keyPreservation: KeyPreservation::DISCARD,
             nullPreservation: $this->nullPreservation
         );
+    }
+
+    /**
+     * Tells whether dates are written with their microseconds.
+     *
+     * @return bool True when the microseconds are written, false when dates are written in seconds.
+     */
+    public function preservesMicroseconds(): bool
+    {
+        return $this->datePrecision === DatePrecision::MICROSECONDS;
     }
 
     /**

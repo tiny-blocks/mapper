@@ -13,6 +13,7 @@ use Test\TinyBlocks\Mapper\Models\Currency;
 use Test\TinyBlocks\Mapper\Models\Holidays;
 use Test\TinyBlocks\Mapper\Models\MemberId;
 use Test\TinyBlocks\Mapper\Models\MemberIds;
+use Test\TinyBlocks\Mapper\Models\Statement;
 use Test\TinyBlocks\Mapper\Models\Team;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
 use TinyBlocks\Mapper\Mapper;
@@ -75,6 +76,18 @@ final class ScalarCollectionTest extends TestCase
             Amounts::createFrom(elements: [new Amount(amount: 10, currency: Currency::BRL)]),
             $amounts
         );
+    }
+
+    public function testToObjectWhenElementsAreJsonListsThenCollectionsAreBuilt(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @When a collection of collections is hydrated from JSON strings */
+        $statement = $mapper->toObject(type: Statement::class, source: ['["BRL","USD"]']);
+
+        /** @Then each list becomes a collection */
+        self::assertSame([['BRL', 'USD']], $mapper->toArray(source: $statement));
     }
 
     public function testToObjectAndToArrayWhenCollectionOfDatesThenRoundTripIsLossless(): void

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal;
 
 use TinyBlocks\Mapper\Configuration;
-use TinyBlocks\Mapper\Internal\Exceptions\ForeignMappingContext;
+use TinyBlocks\Mapper\Exceptions\ForeignMappingContext;
+use TinyBlocks\Mapper\Internal\Deserialization\TypeFactory;
 use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
 use TinyBlocks\Mapper\MappingContext;
 use TinyBlocks\Mapper\NamingStrategy;
@@ -27,12 +28,12 @@ final readonly class Context implements MappingContext
 
         $template = 'Built-in mapping requires the engine-supplied context, got %s.';
 
-        throw new ForeignMappingContext(message: sprintf($template, $context::class));
+        throw new ForeignMappingContext(message: sprintf($template, get_debug_type($context)));
     }
 
     public static function reading(string $type, Engine $engine): Context
     {
-        return new Context(engine: $engine, targetType: $type, configuration: Configuration::default());
+        return new Context(engine: $engine, targetType: $type, configuration: $engine->defaults());
     }
 
     public function read(string $type, mixed $source): object
@@ -53,6 +54,11 @@ final readonly class Context implements MappingContext
     public function registry(): MappingRegistry
     {
         return $this->engine->registry();
+    }
+
+    public function factoryOf(string $type, string $method): TypeFactory
+    {
+        return $this->engine->factoryOf(type: $type, method: $method);
     }
 
     public function keyPolicy(): KeyPolicy
@@ -80,11 +86,6 @@ final readonly class Context implements MappingContext
         return $this->targetType;
     }
 
-    public function factoryRead(string $type, string $method, mixed $source): object
-    {
-        return $this->engine->factoryRead(type: $type, method: $method, source: $source);
-    }
-
     /**
      * @template TValue
      * @param array<string, TValue> $fields
@@ -95,11 +96,6 @@ final readonly class Context implements MappingContext
         return $this->configuration->retainFields(fields: $fields);
     }
 
-    /**
-     * @template T of object
-     * @param class-string<T> $type
-     * @return T
-     */
     public function reflectionRead(string $type, array $source): object
     {
         return $this->engine->reflectionRead(type: $type, source: $source);

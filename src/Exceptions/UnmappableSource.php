@@ -9,6 +9,6 @@ use RuntimeException;
 /**
  * Raised when a source value cannot be mapped to the requested type.
  */
-final class UnmappableSource extends RuntimeException
+final class UnmappableSource extends RuntimeException implements MappingFailure
 {
 }
