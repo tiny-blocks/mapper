@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/mapper/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/mapper](https://tiny-blocks.github.io/mapper/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -70,6 +68,8 @@ of the library.
 **The mapper does not call the constructor of the target.** It fills the properties through reflection, so a rule
 written in a constructor does not run. For data that comes from outside, such as an HTTP request, give each type that
 guards a rule a [factory](#validating).
+
+Documentation: [tiny-blocks.github.io/mapper](https://tiny-blocks.github.io/mapper/)
 
 ## Installation
 
