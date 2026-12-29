@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal;
 
+use ArrayObject;
 use Exception;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Identity;
@@ -98,7 +99,11 @@ final class Engine
             && ValueForm::encloses(source: $source)
             && $mapping->opensLists(type: $type, engine: $this);
 
-        return $this->readNested(type: $type, source: $isOpened ? $source[0] : $source);
+        $instance = $this->readNested(type: $type, source: $isOpened ? $source[0] : $source);
+
+        return $instance instanceof $type
+            ? $instance
+            : throw Refusal::ofType(type: $type)->ofUnrelated(instance: $instance);
     }
 
     public function write(mixed $value, ?Configuration $configuration): mixed
@@ -112,6 +117,15 @@ final class Engine
     public function defaults(): Configuration
     {
         return $this->defaults ??= Configuration::default();
+    }
+
+    public function document(object $source, ?Configuration $configuration): array|ArrayObject
+    {
+        $written = $this->write(value: $source, configuration: $configuration);
+        $isDocument = is_array($written)
+            || ($written instanceof ArrayObject && $configuration?->preservesEmptyObjects() === true);
+
+        return $isDocument ? $written : [$written];
     }
 
     public function registry(): MappingRegistry
@@ -203,6 +217,15 @@ final class Engine
         return $this->sourceKeys->of(descriptor: Descriptors::of(type: $type));
     }
 
+    public function emptyFormOf(object $subject, ?Configuration $configuration): array|ArrayObject
+    {
+        $written = $configuration?->preservesEmptyObjects() === true
+            ? $this->reflectionWrite(subject: $subject, configuration: $configuration)
+            : [];
+
+        return $written instanceof ArrayObject ? $written : [];
+    }
+
     public function valueReader(): ValueReader
     {
         return $this->valueReader ??= new ValueReader(engine: $this, invalidValues: $this->invalidValues);
@@ -218,17 +241,12 @@ final class Engine
         return $this->invalidValues;
     }
 
-    /**
-     * @template T of object
-     * @param class-string<T> $type
-     * @return T
-     */
     public function reflectionRead(string $type, array $source): object
     {
         return $this->valueReader()->builderOf(type: $type)->fromEntries(source: $source);
     }
 
-    public function reflectionWrite(object $subject, ?Configuration $configuration): array
+    public function reflectionWrite(object $subject, ?Configuration $configuration): array|ArrayObject
     {
         return $this->valueWriter()->entriesOf(type: $subject::class)->write(
             subject: $subject,

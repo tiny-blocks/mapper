@@ -6,14 +6,16 @@ namespace TinyBlocks\Mapper;
 
 use DateTimeInterface;
 use TinyBlocks\Mapper\Internal\DatePrecision;
+use TinyBlocks\Mapper\Internal\EmptyObjects;
 use TinyBlocks\Mapper\Internal\Source;
 
 /**
- * Per-call serialization options: key preservation, omitted fields, null omission, and date precision.
+ * Per-call serialization options: key preservation, omitted fields, null omission, empty objects, and date precision.
  */
 final readonly class Configuration
 {
     private function __construct(
+        private EmptyObjects $emptyObjects,
         private DatePrecision $datePrecision,
         private array $omittedFields,
         private KeyPreservation $keyPreservation,
@@ -29,6 +31,7 @@ final readonly class Configuration
     public static function default(): Configuration
     {
         return new Configuration(
+            emptyObjects: EmptyObjects::DISCARD,
             datePrecision: DatePrecision::SECONDS,
             omittedFields: [],
             keyPreservation: KeyPreservation::PRESERVE,
@@ -58,6 +61,7 @@ final readonly class Configuration
     public function omitting(string ...$fields): Configuration
     {
         return new Configuration(
+            emptyObjects: $this->emptyObjects,
             datePrecision: $this->datePrecision,
             omittedFields: ($this->omittedFields + array_fill_keys($fields, true)),
             keyPreservation: $this->keyPreservation,
@@ -123,6 +127,7 @@ final readonly class Configuration
     public function omittingNulls(): Configuration
     {
         return new Configuration(
+            emptyObjects: $this->emptyObjects,
             datePrecision: $this->datePrecision,
             omittedFields: $this->omittedFields,
             keyPreservation: $this->keyPreservation,
@@ -138,11 +143,22 @@ final readonly class Configuration
     public function discardingKeys(): Configuration
     {
         return new Configuration(
+            emptyObjects: $this->emptyObjects,
             datePrecision: $this->datePrecision,
             omittedFields: $this->omittedFields,
             keyPreservation: KeyPreservation::DISCARD,
             nullPreservation: $this->nullPreservation
         );
+    }
+
+    /**
+     * Tells whether an object without fields stays an object in JSON.
+     *
+     * @return bool True when it is written as <code>{}</code>, false when it is written as <code>[]</code>.
+     */
+    public function preservesEmptyObjects(): bool
+    {
+        return $this->emptyObjects->arePreserved();
     }
 
     /**
@@ -156,6 +172,27 @@ final readonly class Configuration
     }
 
     /**
+     * Returns a copy that writes an object without fields as <code>{}</code> in JSON, instead of <code>[]</code>.
+     *
+     * <p>It applies to {@see Serializer::toJson()}, to the nested objects, and to a {@see JsonColumn}. An empty array
+     * and an empty collection stay <code>[]</code>. In the result of {@see Serializer::toArray()}, a nested object
+     * without fields is an empty <code>ArrayObject</code>, which <code>json_encode</code> writes as
+     * <code>{}</code>.</p>
+     *
+     * @return Configuration The new instance.
+     */
+    public function preservingEmptyObjects(): Configuration
+    {
+        return new Configuration(
+            emptyObjects: EmptyObjects::PRESERVE,
+            datePrecision: $this->datePrecision,
+            omittedFields: $this->omittedFields,
+            keyPreservation: $this->keyPreservation,
+            nullPreservation: $this->nullPreservation
+        );
+    }
+
+    /**
      * Returns a copy that writes dates with their microseconds, such as <code>2026-01-01T10:00:00.123456+00:00</code>.
      *
      * @return Configuration The new instance.
@@ -163,6 +200,7 @@ final readonly class Configuration
     public function preservingMicroseconds(): Configuration
     {
         return new Configuration(
+            emptyObjects: $this->emptyObjects,
             datePrecision: DatePrecision::MICROSECONDS,
             omittedFields: $this->omittedFields,
             keyPreservation: $this->keyPreservation,

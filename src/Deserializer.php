@@ -22,13 +22,12 @@ interface Deserializer
      * reflection. An object that is written as a scalar is read back from the list with one element that
      * {@see Serializer::toArray()} returns for it.</p>
      *
-     * <p>The class of the object that a mapping or a factory returns is not checked.</p>
-     *
      * @template T of object
      * @param class-string<T> $type The target type to build.
      * @param string|iterable<int|string, mixed> $source The source data as a JSON string, an array, or an iterable.
      * @return T The reconstructed instance.
-     * @throws UnmappableSource If the source cannot be mapped to the type.
+     * @throws UnmappableSource If the source cannot be mapped to the type, or a mapping or a factory returns an object
+     *                          of another class.
      * @throws UnknownSubtype If a subtype value matches no case and no default.
      * @throws UnexpectedKey If a source key matches no property and the mapper rejects unknown keys.
      * @throws RecursiveLayout If a layout expands a type into itself and the repeated path declares no column.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal;
 
+use ArrayObject;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Exceptions\ForeignMappingContext;
 use TinyBlocks\Mapper\Internal\Deserialization\TypeFactory;
@@ -86,6 +87,11 @@ final readonly class Context implements MappingContext
         return $this->targetType;
     }
 
+    public function emptyObject(): array|ArrayObject
+    {
+        return $this->engine->valueWriter()->emptyObject(configuration: $this->configuration);
+    }
+
     /**
      * @template TValue
      * @param array<string, TValue> $fields
@@ -101,7 +107,7 @@ final readonly class Context implements MappingContext
         return $this->engine->reflectionRead(type: $type, source: $source);
     }
 
-    public function reflectionWrite(object $subject): array
+    public function reflectionWrite(object $subject): array|ArrayObject
     {
         return $this->engine->reflectionWrite(subject: $subject, configuration: $this->configuration);
     }
