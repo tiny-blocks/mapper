@@ -2,6 +2,8 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/mapper/blob/main/LICENSE)
 
+Documentation: [tiny-blocks.github.io/mapper](https://tiny-blocks.github.io/mapper/)
+
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
