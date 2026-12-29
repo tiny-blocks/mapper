@@ -50,7 +50,7 @@ final readonly class SubtypeMapping implements Mapping
     public function write(object $subject, MappingContext $context): mixed
     {
         $engineContext = Context::cast(context: $context);
-        $serialized = $engineContext->reflectionWrite(subject: $subject);
+        $serialized = (array) $engineContext->reflectionWrite(subject: $subject);
         $exact = array_search($subject::class, $this->cases, true);
         $caseValue = $exact === false
             ? array_find_key($this->cases, static fn(mixed $caseClass): bool => $subject instanceof $caseClass)

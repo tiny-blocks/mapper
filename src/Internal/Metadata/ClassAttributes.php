@@ -17,7 +17,11 @@ final readonly class ClassAttributes
     public static function of(?ReflectionClass $reflection): ClassAttributes
     {
         $factory = ($reflection?->getAttributes(Factory::class)[0] ?? null);
-        $elementType = ($reflection?->getAttributes(ElementType::class)[0] ?? null);
+        $elementType = null;
+
+        for ($class = $reflection; $class instanceof ReflectionClass; $class = $class->getParentClass()) {
+            $elementType ??= ($class->getAttributes(ElementType::class)[0] ?? null);
+        }
 
         return new ClassAttributes(
             factory: $factory?->newInstance()->method,

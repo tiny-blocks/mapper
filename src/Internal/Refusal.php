@@ -66,4 +66,13 @@ final readonly class Refusal
             default                            => new UnmappableSource(message: $message, previous: $failure)
         };
     }
+
+    public function ofUnrelated(object $instance): UnmappableSource
+    {
+        $template = 'Cannot map %s: it gave %s, which is not of that type.';
+
+        return new UnmappableSource(
+            message: sprintf($template, $this->subject, new TypeName(type: $instance::class)->toString())
+        );
+    }
 }

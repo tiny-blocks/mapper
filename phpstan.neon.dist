@@ -27,9 +27,6 @@ parameters:
         - identifier: argument.type
           path: tests/
         - identifier: argument.type
-          path: src/Internal/Context.php
-          count: 1
-        - identifier: argument.type
           path: src/Internal/Deserialization/CollectionBuilder.php
           count: 1
         - identifier: argument.type
@@ -93,9 +90,6 @@ parameters:
           path: src/Internal/Deserialization/Resolvers/ScalarCodecResolver.php
           count: 1
         - identifier: return.type
-          path: src/Internal/Engine.php
-          count: 1
-        - identifier: return.type
           path: src/Internal/Mappings/CodecMapping.php
           count: 1
         - identifier: return.type
@@ -113,10 +107,6 @@ parameters:
           count: 1
         - identifier: method.nonObject
           path: src/Internal/Metadata/Kind.php
-          count: 1
-        # The target type is a string of the engine, so the template type T of reflectionRead is not bound.
-        - identifier: argument.templateType
-          path: src/Internal/Context.php
           count: 1
         # The key of an iterable source can be of any type.
         - identifier: offsetAccess.invalidOffset

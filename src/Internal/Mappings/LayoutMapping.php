@@ -44,6 +44,9 @@ final readonly class LayoutMapping implements Mapping
 
     public function write(object $subject, MappingContext $context): mixed
     {
-        return $this->codec->encode(context: Context::cast(context: $context), instance: $subject);
+        $engineContext = Context::cast(context: $context);
+        $row = $this->codec->encode(context: $engineContext, instance: $subject);
+
+        return $row === [] ? $engineContext->emptyObject() : $row;
     }
 }

@@ -10,8 +10,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Test\TinyBlocks\Mapper\Models\Appointment;
 use Test\TinyBlocks\Mapper\Models\Checkpoint;
+use Test\TinyBlocks\Mapper\Models\Deadline;
 use Test\TinyBlocks\Mapper\Models\Milestone;
 use Test\TinyBlocks\Mapper\Models\Moment;
+use Test\TinyBlocks\Mapper\Models\Season;
 use Test\TinyBlocks\Mapper\Models\Timeline;
 use TinyBlocks\Mapper\Codec;
 use TinyBlocks\Mapper\Exceptions\UnmappableSource;
@@ -84,8 +86,8 @@ final class DateReadingTest extends TestCase
 
         /** @Then an exception naming the property is raised */
         $this->expectException(UnmappableSource::class);
-        $template = 'Cannot map property "season" of %s: Cannot assign DateTimeImmutable';
-        $this->expectExceptionMessage(sprintf($template, Timeline::class));
+        $template = 'Cannot map property "season" of %s: Cannot map the source to %s: it gave DateTimeImmutable';
+        $this->expectExceptionMessage(sprintf($template, Timeline::class, Season::class));
 
         /** @When a timeline is hydrated with a text for an abstract date */
         $mapper->toObject(type: Timeline::class, source: ['season' => '2024-01-01']);
@@ -113,8 +115,8 @@ final class DateReadingTest extends TestCase
 
         /** @Then an exception naming the property is raised */
         $this->expectException(UnmappableSource::class);
-        $template = 'Cannot map property "deadline" of %s: Cannot assign DateTimeImmutable';
-        $this->expectExceptionMessage(sprintf($template, Timeline::class));
+        $template = 'Cannot map property "deadline" of %s: Cannot map the source to %s: it gave DateTimeImmutable';
+        $this->expectExceptionMessage(sprintf($template, Timeline::class, Deadline::class));
 
         /** @When a timeline is hydrated with a text for an interface */
         $mapper->toObject(type: Timeline::class, source: ['deadline' => '2024-01-01']);

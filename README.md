@@ -18,6 +18,7 @@
         - [omitting](#omitting)
         - [omittingNulls](#omittingnulls)
         - [discardingKeys](#discardingkeys)
+        - [preservingEmptyObjects](#preservingemptyobjects)
         - [preservingMicroseconds](#preservingmicroseconds)
         - [Reading a Configuration](#reading-a-configuration)
         - [Transient](#transient)
@@ -163,11 +164,11 @@ A value is converted to the type of its property only when nothing is lost:
 * An integer in a JSON text that is too large for PHP is read as text. Declare the property as `string` to keep all the
   digits of a long identifier.
 
-Raises `TinyBlocks\Mapper\Exceptions\UnmappableSource` when a value does not fit its property, the JSON is malformed, or
-the type cannot be instantiated. The message names the property, and `getPrevious()` returns the cause, if any. **The
-message can hold received values. Log it, and do not return it in the response of an API.** `MappingFailure` is the
-interface of this exception, of [UnexpectedKey](#rejectingunknownkeys), and of [UnknownSubtype](#subtype), so one
-`catch` takes every refused source.
+Raises `TinyBlocks\Mapper\Exceptions\UnmappableSource` when a value does not fit its property, the JSON is malformed, the
+type cannot be instantiated, or a factory, codec, or mapping of your own gives an object of another class. The message
+names the property, and `getPrevious()` returns the cause, if any. **The message can hold received values. Log it, and
+do not return it in the response of an API.** `MappingFailure` is the interface of this exception, of
+[UnexpectedKey](#rejectingunknownkeys), and of [UnknownSubtype](#subtype), so one `catch` takes every refused source.
 
 An exception raised by your own factory, codec, or mapping reaches the caller unchanged, except a native `TypeError` or
 `ValueError`, which becomes `UnmappableSource`. See [rejectingInvalidValues](#rejectinginvalidvalues) to change it.
@@ -300,6 +301,20 @@ $stock = new ArrayObject(['pear' => 3, 'fig' => 8]);
 $mapper->toArray(source: $stock, configuration: Configuration::default()->discardingKeys()); # [3, 8]
 ```
 
+#### preservingEmptyObjects
+
+Writes an object without fields as `{}` in JSON, instead of `[]`. It applies at every depth and to a
+[JsonColumn](#jsoncolumn). An empty array and an empty collection stay `[]`.
+
+```php
+$configuration = Configuration::default()->omitting('cents', 'currency', 'placedAt')->omittingNulls();
+$mapper->toJson(source: $order, configuration: $configuration);                           # {"id":"ord-1","total":[]}
+$mapper->toJson(source: $order, configuration: $configuration->preservingEmptyObjects()); # {"id":"ord-1","total":{}}
+```
+
+In the result of `toArray`, and of `write` in a [MappingContext](#mappingcontext), a nested object without fields is an
+empty `ArrayObject`, which `json_encode` writes as `{}`. The mapper reads it back.
+
 #### preservingMicroseconds
 
 Writes dates with their microseconds. A date written by a [codec](#codec) keeps the format of the codec, unless its
@@ -321,6 +336,7 @@ A class that writes itself can accept a `Configuration` and apply it with these 
 | `retainFields(fields:)`   | The array without the omitted properties.                     |
 | `arrangeKeys(values:)`    | The array as it is, or as a list when the keys are discarded. |
 | `formatDate(date:)`       | The date as text, in seconds or in microseconds.              |
+| `preservesEmptyObjects()` | Whether an object without fields is `{}` in JSON.             |
 | `preservesMicroseconds()` | Whether dates are written with their microseconds.            |
 
 ```php
@@ -526,8 +542,8 @@ try {
   an array with the name of the property.
 * In that class, a variadic parameter reads a list and converts each element to the type of the parameter. See
   [Other iterables](#other-iterables).
-* **A subclass inherits none of `#[Factory]`, `#[ElementType]`, and `#[ScalarCodec]`.** Repeat the attribute there, or
-  it does not apply to the subclass.
+* **A subclass inherits neither `#[Factory]` nor `#[ScalarCodec]`.** Repeat the attribute there, or it does not apply to
+  the subclass.
 
 ### Value objects
 
@@ -884,8 +900,8 @@ $refunds->toArray();                       # [['reference' => 'r-1', 'cents' => 
 #### ElementType
 
 `#[ElementType]` names the class of the elements, which can be any object, an enum, or a date. **Without it, the
-elements are kept as they come**, so objects stay arrays. An element that cannot be built raises `UnmappableSource`, and
-the message names its key.
+elements are kept as they come**, so objects stay arrays. A subclass without its own takes the one of its nearest
+parent. An element that cannot be built raises `UnmappableSource`, and the message names its key.
 
 #### Other iterables
 

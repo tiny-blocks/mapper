@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Serialization;
 
+use ArrayObject;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\Kind;
 
 use function is_array;
+use function is_null;
 use function is_object;
 
 final class ValueWriter
 {
-    /** @var array<string, EntriesWriter> */
+    /** @var array<string, EntriesWriter|DynamicWriter> */
     private array $entries = [];
 
     /** @var array<string, ObjectWriter> */
@@ -41,16 +43,22 @@ final class ValueWriter
         return is_array($value) ? $this->collections->write(values: $value, configuration: $configuration) : $value;
     }
 
-    public function entriesOf(string $type): EntriesWriter
+    public function entriesOf(string $type): EntriesWriter|DynamicWriter
     {
-        $descriptor = Descriptors::of(type: $type);
+        if (isset($this->entries[$type])) {
+            return $this->entries[$type];
+        }
 
-        return $this->entries[$type] ??= new EntriesWriter(
+        $descriptor = Descriptors::of(type: $type);
+        $entries = new EntriesWriter(
             keys: $this->engine->sourceKeys(type: $type),
             writer: $this,
-            properties: $descriptor->writtenProperties(),
-            dynamicProperties: $descriptor->dynamicProperties
+            properties: $descriptor->writtenProperties()
         );
+
+        return $this->entries[$type] = is_null($descriptor->dynamicProperties)
+            ? $entries
+            : new DynamicWriter(writer: $this, entries: $entries, dynamicProperties: $descriptor->dynamicProperties);
     }
 
     public function describedBy(string $type): ObjectWriter
@@ -70,5 +78,10 @@ final class ValueWriter
             Kind::NATIVE_TEXT => new NativeTextWriter(),
             default           => new DescribedWriter(descriptor: $descriptor, collections: $this->collections)
         };
+    }
+
+    public function emptyObject(Configuration $configuration): array|ArrayObject
+    {
+        return $configuration->preservesEmptyObjects() ? new ArrayObject() : [];
     }
 }

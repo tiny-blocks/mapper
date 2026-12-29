@@ -53,14 +53,12 @@ final readonly class Mapper implements Serializer, Deserializer
 
     public function toJson(object $source, ?Configuration $configuration = null): string
     {
-        return Json::encode(value: $this->toArray(source: $source, configuration: $configuration));
+        return Json::encode(value: $this->engine->document(source: $source, configuration: $configuration));
     }
 
     public function toArray(object $source, ?Configuration $configuration = null): array
     {
-        $written = $this->engine->write(value: $source, configuration: $configuration);
-
-        return is_array($written) ? $written : [$written];
+        return (array) $this->engine->document(source: $source, configuration: $configuration);
     }
 
     public function toObject(string $type, string|iterable $source): object

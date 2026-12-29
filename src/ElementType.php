@@ -13,7 +13,7 @@ use Attribute;
  * here. On read, each source element is mapped to this type. Absence means passthrough: elements are kept
  * as-is, which is valid for generic iterables.</p>
  *
- * <p>A subclass does not inherit the attribute. Without its own, it keeps the elements as they come.</p>
+ * <p>A subclass without its own takes the one of its nearest parent.</p>
  */
 #[Attribute(Attribute::TARGET_CLASS)]
 final readonly class ElementType

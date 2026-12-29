@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Serialization;
 
+use ArrayObject;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
-use TinyBlocks\Mapper\Internal\Metadata\DynamicProperties;
 
 use function get_mangled_object_vars;
 use function is_scalar;
@@ -17,15 +17,11 @@ final readonly class EntriesWriter implements ObjectWriter
      * @param array<string, string> $keys
      * @param array<string, DeclaredProperty> $properties
      */
-    public function __construct(
-        private array $keys,
-        private ValueWriter $writer,
-        private array $properties,
-        private ?DynamicProperties $dynamicProperties
-    ) {
+    public function __construct(private array $keys, private ValueWriter $writer, private array $properties)
+    {
     }
 
-    public function write(object $subject, Configuration $configuration): array
+    public function write(object $subject, Configuration $configuration): array|ArrayObject
     {
         $values = [];
         $stored = get_mangled_object_vars($subject);
@@ -46,11 +42,9 @@ final readonly class EntriesWriter implements ObjectWriter
                 : $this->writer->write(value: $value, configuration: $configuration);
         }
 
-        return ($this->dynamicProperties?->appendedTo(
-            values: $values,
-            writer: $this->writer,
-            instance: $subject,
-            configuration: $configuration
-        ) ?? $values);
+        return match ($values) {
+            []      => $this->writer->emptyObject(configuration: $configuration),
+            default => $values
+        };
     }
 }

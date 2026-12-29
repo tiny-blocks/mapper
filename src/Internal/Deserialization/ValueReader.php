@@ -10,6 +10,7 @@ use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\InvalidValues;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\Kind;
+use TinyBlocks\Mapper\Internal\Refusal;
 use TinyBlocks\Mapper\Internal\Source;
 
 use function is_array;
@@ -51,7 +52,11 @@ final class ValueReader
 
         $resolver = $this->resolvers[$type] ??= $this->engine->resolverOf(type: $type);
 
-        return $resolver->resolve(value: $value);
+        $instance = $resolver->resolve(value: $value);
+
+        return $instance instanceof $type
+            ? $instance
+            : throw Refusal::ofType(type: $type)->ofUnrelated(instance: $instance);
     }
 
     public function builderOf(string $type): ObjectBuilder

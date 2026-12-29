@@ -6,6 +6,7 @@ namespace TinyBlocks\Mapper;
 
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\Json;
+use TinyBlocks\Mapper\Internal\Refusal;
 use TinyBlocks\Mapper\Internal\Source;
 
 /**
@@ -19,7 +20,14 @@ trait MappableBehavior
 {
     public static function buildFrom(string|iterable $source): static
     {
-        return Engine::identity()->reflectionRead(type: static::class, source: Source::normalize(source: $source));
+        $instance = Engine::identity()->reflectionRead(
+            type: static::class,
+            source: Source::normalize(source: $source)
+        );
+
+        return $instance instanceof static
+            ? $instance
+            : throw Refusal::ofType(type: static::class)->ofUnrelated(instance: $instance);
     }
 
     /**
@@ -30,7 +38,13 @@ trait MappableBehavior
      */
     public function toJson(?Configuration $configuration = null): string
     {
-        return Json::encode(value: $this->toArray(configuration: $configuration));
+        $entries = $this->toArray(configuration: $configuration);
+
+        return Json::encode(
+            value: $entries === []
+                ? Engine::identity()->emptyFormOf(subject: $this, configuration: $configuration)
+                : $entries
+        );
     }
 
     /**
@@ -41,6 +55,6 @@ trait MappableBehavior
      */
     public function toArray(?Configuration $configuration = null): array
     {
-        return Engine::identity()->reflectionWrite(subject: $this, configuration: $configuration);
+        return (array) Engine::identity()->reflectionWrite(subject: $this, configuration: $configuration);
     }
 }
