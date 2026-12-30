@@ -18,4 +18,9 @@ enum DatePrecision: string
             self::MICROSECONDS => 'Y-m-d\TH:i:s.uP'
         };
     }
+
+    public function keepsMicroseconds(): bool
+    {
+        return $this === self::MICROSECONDS;
+    }
 }

@@ -10,7 +10,6 @@ use TinyBlocks\Mapper\Internal\Metadata\ArrayReading;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\Internal\Metadata\SourceKeys;
-use TinyBlocks\Mapper\Internal\Metadata\ValueForm;
 use TinyBlocks\Mapper\Mapping;
 
 use function array_combine;
@@ -46,12 +45,12 @@ final readonly class SoleParameter
         $onlyKey = is_null($owner->singleProperty) ? $parameter->key : $propertyKeys[$owner->singleProperty->name];
         $candidates = [$parameter->key, $onlyKey];
         $readableKeys = match (true) {
-            !is_null($class)                    => $sourceKeys->unclaimedBy(
+            !is_null($class)          => $sourceKeys->unclaimedBy(
                 keys: $candidates,
                 descriptor: Descriptors::of(type: $class)
             ),
-            $type->form() === ValueForm::SCALAR => $candidates,
-            default                             => []
+            $type->form()->isScalar() => $candidates,
+            default                   => []
         };
         $match = new PropertyMatch(type: $type, owner: $owner, reading: $reading);
 

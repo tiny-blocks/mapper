@@ -37,7 +37,7 @@ enum ValueForm: string
 
         $isScalar = $type instanceof ReflectionUnionType && array_all(
             $type->getTypes(),
-            static fn(ReflectionType $member): bool => ValueForm::of(type: $member) === self::SCALAR
+            static fn(ReflectionType $member): bool => ValueForm::of(type: $member)->isScalar()
         );
 
         return $isScalar ? self::SCALAR : self::OPEN;
@@ -62,6 +62,11 @@ enum ValueForm: string
         };
     }
 
+    public function isOpen(): bool
+    {
+        return $this === self::OPEN;
+    }
+
     public function orNull(): ValueForm
     {
         return $this === self::ARRAY ? self::ARRAY_OR_NULL : $this;
@@ -79,5 +84,10 @@ enum ValueForm: string
             self::ARRAY,
             self::ARRAY_OR_NULL => array_is_list($source) || $keyPolicy->isLenient() ? [$key => $source] : $source
         };
+    }
+
+    public function isScalar(): bool
+    {
+        return $this === self::SCALAR;
     }
 }

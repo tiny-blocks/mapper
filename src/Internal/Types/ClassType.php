@@ -81,7 +81,7 @@ final readonly class ClassType implements DeclaredType
             return true;
         }
 
-        $isExpandable = $kind === Kind::OBJECT && !in_array($this->class, $visited, true);
+        $isExpandable = $kind->isObject() && !in_array($this->class, $visited, true);
         $single = $isExpandable ? Properties::singleOf(reflection: $reflection) : null;
 
         return !is_null($single) && $single->type->reducesToScalar($this->class, ...$visited);

@@ -20,7 +20,7 @@ enum ArrayReading: string
     {
         $class = $type->className();
         $isOpened = is_null($class)
-            ? $type->form() === ValueForm::SCALAR
+            ? $type->form()->isScalar()
             : $engine->registry()->opensLists(type: $class, engine: $engine);
 
         return match (true) {
@@ -34,6 +34,11 @@ enum ArrayReading: string
     public function opens(): bool
     {
         return $this === self::ENCLOSED;
+    }
+
+    public function isWhole(): bool
+    {
+        return $this === self::WHOLE;
     }
 
     public function spreads(array $source): bool

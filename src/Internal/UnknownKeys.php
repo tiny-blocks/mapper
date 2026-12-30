@@ -14,7 +14,7 @@ enum UnknownKeys: string
     /** @param array<int|string, string> $keys */
     public function report(array $keys, string $type, array $source): void
     {
-        if ($this === self::ACCEPT) {
+        if ($this->areAccepted()) {
             return;
         }
 
@@ -31,5 +31,10 @@ enum UnknownKeys: string
             new ReceivedValue(value: $unknown)->toString(),
             new TypeName(type: $type)->toString()
         ));
+    }
+
+    public function areAccepted(): bool
+    {
+        return $this === self::ACCEPT;
     }
 }

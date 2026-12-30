@@ -6,7 +6,6 @@ namespace TinyBlocks\Mapper\Internal;
 
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
-use TinyBlocks\Mapper\Internal\Metadata\Kind;
 
 final readonly class KeyPolicy
 {
@@ -31,13 +30,13 @@ final readonly class KeyPolicy
             return;
         }
 
-        $missingKeys = $descriptor->kind === Kind::WRAPPER ? MissingKeys::REJECT : $this->missingKeys;
+        $missingKeys = $descriptor->kind->isWrapper() ? MissingKeys::REJECT : $this->missingKeys;
         $missingKeys->report(key: $key, type: $descriptor->type);
     }
 
     public function isLenient(): bool
     {
-        return $this->missingKeys === MissingKeys::ACCEPT && $this->unknownKeys === UnknownKeys::ACCEPT;
+        return $this->missingKeys->areAccepted() && $this->unknownKeys->areAccepted();
     }
 
     public function rejectingMissing(): KeyPolicy
