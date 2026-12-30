@@ -110,11 +110,16 @@ final class ClassDescriptor
         );
 
         return match (true) {
-            $isDecodedFromArray               => ArrayReading::WHOLE,
-            $this->kind === Kind::OBJECT      => ArrayReading::NAMED,
-            $this->form === ValueForm::SCALAR => ArrayReading::ENCLOSED,
-            default                           => ArrayReading::WHOLE
+            $isDecodedFromArray     => ArrayReading::WHOLE,
+            $this->kind->isObject() => ArrayReading::NAMED,
+            $this->form->isScalar() => ArrayReading::ENCLOSED,
+            default                 => ArrayReading::WHOLE
         };
+    }
+
+    public function heldProperty(): ?DeclaredProperty
+    {
+        return $this->kind->isWrapper() ? $this->singleProperty : null;
     }
 
     public function isCollection(): bool
@@ -133,7 +138,7 @@ final class ClassDescriptor
 
     public function takesAnyArray(): bool
     {
-        return $this->arrayReading() === ArrayReading::WHOLE;
+        return $this->arrayReading()->isWhole();
     }
 
     public function isDecomposable(): bool

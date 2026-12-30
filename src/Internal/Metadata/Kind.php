@@ -84,12 +84,32 @@ enum Kind: string
         );
     }
 
+    public function isNumber(): bool
+    {
+        return $this === self::NUMBER;
+    }
+
+    public function isObject(): bool
+    {
+        return $this === self::OBJECT;
+    }
+
     public function collapses(): bool
     {
         return match ($this) {
             self::NUMBER, self::OBJECT, self::NATIVE_TEXT, self::TRAVERSABLE => false,
             default                                                          => true
         };
+    }
+
+    public function isWrapper(): bool
+    {
+        return $this === self::WRAPPER;
+    }
+
+    public function isNativeText(): bool
+    {
+        return $this === self::NATIVE_TEXT;
     }
 
     public function opensScalars(): bool
@@ -106,6 +126,11 @@ enum Kind: string
             self::OBJECT, self::TRAVERSABLE => false,
             default                         => true
         };
+    }
+
+    public function isScalarCodec(): bool
+    {
+        return $this === self::SCALAR_CODEC;
     }
 
     public function refusesArrays(): bool

@@ -7,7 +7,6 @@ namespace TinyBlocks\Mapper\Internal\Deserialization;
 use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
-use TinyBlocks\Mapper\Internal\Metadata\Kind;
 
 use function is_null;
 
@@ -19,7 +18,7 @@ final readonly class HeldTypes
 
     public function haveRule(ClassDescriptor $descriptor): bool
     {
-        $property = $descriptor->kind === Kind::WRAPPER ? $descriptor->singleProperty : null;
+        $property = $descriptor->heldProperty();
         $held = $property?->type->className();
 
         return !is_null($held) && (!is_null($this->registry->find(type: $held))
@@ -28,7 +27,7 @@ final readonly class HeldTypes
 
     public function acceptNull(ClassDescriptor $descriptor): bool
     {
-        $property = $descriptor->kind === Kind::WRAPPER ? $descriptor->singleProperty : null;
+        $property = $descriptor->heldProperty();
         $held = $property?->type->className();
         $isNullableHeld = !is_null($held)
             && is_null($this->registry->find(type: $held))

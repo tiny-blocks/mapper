@@ -168,7 +168,7 @@ final readonly class Configuration
      */
     public function preservesMicroseconds(): bool
     {
-        return $this->datePrecision === DatePrecision::MICROSECONDS;
+        return $this->datePrecision->keepsMicroseconds();
     }
 
     /**

@@ -6,7 +6,6 @@ namespace TinyBlocks\Mapper\Internal\Deserialization;
 
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
-use TinyBlocks\Mapper\Internal\Metadata\Kind;
 
 use function is_null;
 
@@ -40,12 +39,12 @@ final readonly class ObjectBuilders
                 builder: $hydrator,
                 dynamicProperties: $descriptor->dynamicProperties
             ),
-            $descriptor->kind === Kind::NUMBER       => new NumberBuilder(
+            $descriptor->kind->isNumber()            => new NumberBuilder(
                 keys: $keys,
                 type: $type,
                 keyPolicy: $keyPolicy
             ),
-            $descriptor->kind === Kind::NATIVE_TEXT  => new NativeTextBuilder(type: $type, builder: $hydrator),
+            $descriptor->kind->isNativeText()        => new NativeTextBuilder(type: $type, builder: $hydrator),
             default                                  => $hydrator
         };
     }
@@ -55,13 +54,13 @@ final readonly class ObjectBuilders
         $builder = $this->of(descriptor: $descriptor);
 
         return match (true) {
-            $descriptor->isCollection()        => new CollectionBuilder(
+            $descriptor->isCollection()   => new CollectionBuilder(
                 builder: $builder,
                 descriptor: $descriptor,
                 valueReader: $this->valueReader
             ),
-            $descriptor->kind === Kind::OBJECT => $builder,
-            default                            => new WrittenFormBuilder(
+            $descriptor->kind->isObject() => $builder,
+            default                       => new WrittenFormBuilder(
                 keys: $this->engine->sourceKeys(type: $descriptor->type),
                 engine: $this->engine,
                 builder: $builder,

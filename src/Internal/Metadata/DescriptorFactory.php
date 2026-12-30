@@ -24,7 +24,7 @@ final class DescriptorFactory
         $structure = Kind::of(type: $type, scalarCodecs: $scalarCodecs);
         $declaredProperties = Properties::declaredBy(reflection: $reflection);
         $singleProperty = count($declaredProperties) === 1 ? array_first($declaredProperties) : null;
-        $isWrapper = $structure === Kind::OBJECT && $singleProperty?->collapsesInto(owner: $type);
+        $isWrapper = $structure->isObject() && $singleProperty?->collapsesInto(owner: $type);
         $kind = $isWrapper ? Kind::WRAPPER : $structure;
 
         return new ClassDescriptor(

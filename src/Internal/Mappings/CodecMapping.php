@@ -30,6 +30,6 @@ final readonly class CodecMapping implements ValueMapping
     {
         $parameter = array_first(new ReflectionFunction($this->decode)->getParameters());
 
-        return ValueForm::of(type: $parameter?->getType()) === ValueForm::SCALAR;
+        return ValueForm::of(type: $parameter?->getType())->isScalar();
     }
 }

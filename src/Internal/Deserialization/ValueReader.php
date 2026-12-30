@@ -9,7 +9,6 @@ use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\TypeResolver;
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\InvalidValues;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
-use TinyBlocks\Mapper\Internal\Metadata\Kind;
 use TinyBlocks\Mapper\Internal\Refusal;
 use TinyBlocks\Mapper\Internal\Source;
 
@@ -33,7 +32,7 @@ final class ValueReader
     public function read(string $type, mixed $source): object
     {
         $descriptor = Descriptors::of(type: $type);
-        $isDecoded = is_array($source) || $descriptor->kind === Kind::SCALAR_CODEC;
+        $isDecoded = is_array($source) || $descriptor->kind->isScalarCodec();
         $entries = $isDecoded ? $source : Source::normalize(source: $source);
         $isOpened = is_array($entries) && $descriptor->kind->hasScalarForm();
 

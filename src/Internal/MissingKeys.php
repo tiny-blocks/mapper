@@ -13,12 +13,17 @@ enum MissingKeys: string
 
     public function report(string $key, string $type): void
     {
-        if ($this === self::ACCEPT) {
+        if ($this->areAccepted()) {
             return;
         }
 
         $template = 'Missing source key "%s" while mapping %s.';
 
         throw new UnmappableSource(message: sprintf($template, $key, new TypeName(type: $type)->toString()));
+    }
+
+    public function areAccepted(): bool
+    {
+        return $this === self::ACCEPT;
     }
 }
