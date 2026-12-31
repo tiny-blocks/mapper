@@ -10,10 +10,8 @@ use TinyBlocks\Mapper\Mapping;
 
 final class MappingRegistry
 {
-    /** @var array<string, Mapping|null> */
     private array $resolved = [];
 
-    /** @param array<string, Mapping> $mappings */
     public function __construct(private readonly array $mappings)
     {
     }

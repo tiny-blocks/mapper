@@ -11,7 +11,6 @@ use function array_values;
 
 final readonly class Columns
 {
-    /** @param array<int|string, string> $names */
     private function __construct(public array $names)
     {
     }

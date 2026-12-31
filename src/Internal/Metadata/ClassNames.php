@@ -17,7 +17,6 @@ use function method_exists;
 
 final readonly class ClassNames
 {
-    /** @param array<int|string, string|null> $names */
     private function __construct(private array $names)
     {
     }

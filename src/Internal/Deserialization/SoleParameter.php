@@ -21,7 +21,6 @@ use function is_null;
 
 final readonly class SoleParameter
 {
-    /** @param array<int, string> $readableKeys */
     private function __construct(
         private ?Mapping $rule,
         private ArrayReading $reading,

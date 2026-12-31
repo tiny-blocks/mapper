@@ -8,14 +8,16 @@ use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
 
 use function array_fill_keys;
-use function array_first;
 use function is_null;
 
 final readonly class FactoryBuilder implements ObjectBuilder
 {
-    /** @param array<string, string> $keys */
-    public function __construct(private array $keys, private Engine $engine, private ClassDescriptor $descriptor)
-    {
+    public function __construct(
+        private array $keys,
+        private Engine $engine,
+        private string $method,
+        private ClassDescriptor $descriptor
+    ) {
     }
 
     public function fromValue(mixed $value): object
@@ -25,10 +27,11 @@ final readonly class FactoryBuilder implements ObjectBuilder
 
     public function fromEntries(array $source): object
     {
-        $factory = $this->engine->factoryOf(type: $this->descriptor->type, method: $this->descriptor->factory);
+        $factory = $this->engine->factoryOf(type: $this->descriptor->type, method: $this->method);
+        $property = $this->descriptor->singleProperty;
 
-        return is_null($this->descriptor->singleProperty)
+        return is_null($property)
             ? $factory->fromNames(entries: $source)
-            : $factory->fromKey(key: array_first($this->keys), entries: $source);
+            : $factory->fromKey(key: $this->keys[$property->name], entries: $source);
     }
 }

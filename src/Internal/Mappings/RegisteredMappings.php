@@ -8,7 +8,6 @@ use TinyBlocks\Mapper\Mapping;
 
 final readonly class RegisteredMappings
 {
-    /** @param array<string, Mapping> $mappings */
     public function __construct(private array $mappings)
     {
     }

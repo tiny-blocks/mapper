@@ -13,7 +13,6 @@ use function array_key_exists;
 
 final readonly class WrittenFormBuilder implements ObjectBuilder
 {
-    /** @param array<string, string> $keys */
     public function __construct(
         private array $keys,
         private Engine $engine,

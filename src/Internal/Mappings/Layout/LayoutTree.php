@@ -8,6 +8,7 @@ use Closure;
 use TinyBlocks\Mapper\Exceptions\RecursiveLayout;
 use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
 use TinyBlocks\Mapper\Internal\Metadata\ClassNames;
+use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\NamingStrategy;
 
@@ -17,7 +18,6 @@ final readonly class LayoutTree
 {
     private LayoutBranches $branches;
 
-    /** @param array<string, LayoutNode> $overrides */
     public function __construct(private NamingStrategy $naming, private MappingRegistry $registry, array $overrides)
     {
         $this->branches = new LayoutBranches(
@@ -28,27 +28,22 @@ final readonly class LayoutTree
         );
     }
 
-    /** @param Closure(): ClassNames $classes */
     public function build(LayoutPath $path, string $type, Closure $classes): NestedNode
     {
-        $children = [];
-
-        foreach (Descriptors::of(type: $type)->declaredProperties as $name => $property) {
-            $children[$name] = new LayoutChild(
+        return new NestedNode(...array_map(
+            fn(DeclaredProperty $property): LayoutChild => new LayoutChild(
                 node: $this->branches->branchFor(
-                    path: $path->appendingSegment(segment: $name),
+                    path: $path->appendingSegment(segment: $property->name),
                     classes: $classes,
                     property: $property
                 ),
                 property: $property,
-                sourceKey: $this->naming->toSourceKey($name)
-            );
-        }
-
-        return new NestedNode(...$children);
+                sourceKey: $this->naming->toSourceKey($property->name)
+            ),
+            Descriptors::of(type: $type)->declaredProperties
+        ));
     }
 
-    /** @param Closure(): ClassNames $classes */
     public function nestedAt(LayoutPath $path, string $type, Closure $classes): LayoutNode
     {
         if ($path->goesThrough(type: $type)) {

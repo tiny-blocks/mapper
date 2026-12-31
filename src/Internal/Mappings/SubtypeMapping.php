@@ -15,10 +15,6 @@ use TinyBlocks\Mapper\MappingContext;
 
 final readonly class SubtypeMapping implements Mapping
 {
-    /**
-     * @param array<int|string, string> $cases
-     * @param (Closure(): object)|null $default
-     */
     public function __construct(private array $cases, private string $field, private ?Closure $default)
     {
     }
@@ -93,12 +89,12 @@ final readonly class SubtypeMapping implements Mapping
 
     public function ensureCasesAreSubtypesOf(string $root): void
     {
-        foreach ($this->cases as $value => $class) {
-            if (!is_a($class, $root, true)) {
-                $template = 'Subtype case "%s" maps %s, which is not a subtype of %s.';
+        $value = array_find_key($this->cases, static fn(string $class): bool => !is_a($class, $root, true));
 
-                throw new InvalidSubtypeCase(message: sprintf($template, $value, $class, $root));
-            }
+        if (!is_null($value)) {
+            $template = 'Subtype case "%s" maps %s, which is not a subtype of %s.';
+
+            throw new InvalidSubtypeCase(message: sprintf($template, $value, $this->cases[$value], $root));
         }
     }
 }

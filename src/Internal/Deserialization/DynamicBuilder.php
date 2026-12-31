@@ -11,7 +11,6 @@ use function array_flip;
 
 final readonly class DynamicBuilder implements ObjectBuilder
 {
-    /** @param array<string, string> $keys */
     public function __construct(
         private array $keys,
         private ObjectBuilder $builder,

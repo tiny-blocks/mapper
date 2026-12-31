@@ -92,11 +92,6 @@ final readonly class Context implements MappingContext
         return $this->engine->valueWriter()->emptyObject(configuration: $this->configuration);
     }
 
-    /**
-     * @template TValue
-     * @param array<string, TValue> $fields
-     * @return array<string, TValue>
-     */
     public function retainFields(array $fields): array
     {
         return $this->configuration->retainFields(fields: $fields);

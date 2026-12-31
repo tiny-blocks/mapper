@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper\Internal\Deserialization;
 
 use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\NullResolver;
-use TinyBlocks\Mapper\Internal\Deserialization\Resolvers\TypeResolver;
 use TinyBlocks\Mapper\Internal\Engine;
 use TinyBlocks\Mapper\Internal\InvalidValues;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
@@ -19,10 +18,8 @@ use function is_string;
 
 final class ValueReader
 {
-    /** @var array<string, ObjectBuilder> */
     private array $builders = [];
 
-    /** @var array<string, TypeResolver> */
     private array $resolvers = [];
 
     public function __construct(private readonly Engine $engine, public readonly InvalidValues $invalidValues)

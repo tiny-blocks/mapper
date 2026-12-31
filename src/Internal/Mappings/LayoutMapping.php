@@ -9,7 +9,6 @@ use TinyBlocks\Mapper\Internal\Mappings\Layout\LayoutCodec;
 use TinyBlocks\Mapper\Internal\Mappings\Layout\LayoutEntries;
 use TinyBlocks\Mapper\Internal\Metadata\ClassNames;
 use TinyBlocks\Mapper\Internal\Source;
-use TinyBlocks\Mapper\JsonColumn;
 use TinyBlocks\Mapper\Mapping;
 use TinyBlocks\Mapper\MappingContext;
 
@@ -17,7 +16,6 @@ final readonly class LayoutMapping implements Mapping
 {
     private LayoutCodec $codec;
 
-    /** @param array<string, JsonColumn|string> $paths */
     public function __construct(array $paths, public ?string $factory = null)
     {
         $this->codec = new LayoutCodec(

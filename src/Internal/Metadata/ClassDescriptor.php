@@ -26,10 +26,6 @@ final class ClassDescriptor
 {
     private ?bool $isAcyclic = null;
 
-    /**
-     * @param list<ScalarCodecBinding> $scalarCodecs
-     * @param array<string, DeclaredProperty> $declaredProperties
-     */
     public function __construct(
         public readonly ValueForm $form,
         public readonly Kind $kind,
@@ -146,7 +142,6 @@ final class ClassDescriptor
         return in_array($this->kind, [Kind::NUMBER, Kind::OBJECT], true) && $this->declaredProperties !== [];
     }
 
-    /** @return array<string, DeclaredProperty> */
     public function writtenProperties(): array
     {
         return array_filter(
@@ -155,7 +150,6 @@ final class ClassDescriptor
         );
     }
 
-    /** @return array<string, DeclaredProperty> */
     public function hydratedProperties(): array
     {
         return array_filter(

@@ -7,7 +7,6 @@ namespace TinyBlocks\Mapper\Internal\Mappings\Layout;
 use Closure;
 use TinyBlocks\Mapper\Internal\Context;
 use TinyBlocks\Mapper\Internal\Deserialization\ValueReader;
-use TinyBlocks\Mapper\Internal\Metadata\ClassNames;
 use TinyBlocks\Mapper\JsonColumn;
 
 use function array_map;
@@ -16,10 +15,6 @@ final readonly class LayoutCodec
 {
     private LayoutTrees $trees;
 
-    /**
-     * @param array<string, JsonColumn|string> $paths
-     * @param Closure(string): ClassNames $classes
-     */
     public function __construct(array $paths, Closure $classes)
     {
         $overrides = array_map(

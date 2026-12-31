@@ -11,7 +11,6 @@ enum UnknownKeys: string
     case ACCEPT = 'accept';
     case REJECT = 'reject';
 
-    /** @param array<int|string, string> $keys */
     public function report(array $keys, string $type, array $source): void
     {
         if ($this->areAccepted()) {
