@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Test\TinyBlocks\Mapper\Unit;
 
 use PHPUnit\Framework\TestCase;
+use Test\TinyBlocks\Mapper\Models\Barcode;
 use Test\TinyBlocks\Mapper\Models\Reference;
 use Test\TinyBlocks\Mapper\Models\Ticket;
 use TinyBlocks\Mapper\Codec;
@@ -35,6 +36,18 @@ final class ScalarCodecTest extends TestCase
 
         /** @Then the first declared pair's encode produces the scalar form */
         self::assertSame(['alpha'], $array);
+    }
+
+    public function testToArrayWhenScalarCodecSubjectIsIterableThenEncodeIsStillUsed(): void
+    {
+        /** @Given a mapper with default settings */
+        $mapper = Mapper::create();
+
+        /** @When a barcode that can also be iterated is serialized to an array */
+        $array = $mapper->toArray(source: Barcode::from(digits: '789'));
+
+        /** @Then its encode produces the scalar form, and not the list of its digits */
+        self::assertSame(['789'], $array);
     }
 
     public function testToObjectWhenNestedNumberSourceThenNumberScalarCodecIsSelected(): void

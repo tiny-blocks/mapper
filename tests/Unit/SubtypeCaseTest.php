@@ -20,6 +20,7 @@ use Test\TinyBlocks\Mapper\Models\Tandem;
 use Test\TinyBlocks\Mapper\Models\Tariff;
 use Test\TinyBlocks\Mapper\Models\Truck;
 use Test\TinyBlocks\Mapper\Models\Vehicle;
+use TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase;
 use TinyBlocks\Mapper\FactoryMethod;
 use TinyBlocks\Mapper\Mapper;
 use TinyBlocks\Mapper\Mapping;
@@ -62,6 +63,19 @@ final class SubtypeCaseTest extends TestCase
 
         /** @When a source that breaks the rule is read through the parent */
         $mapper->toObject(type: Tariff::class, source: ['type' => 'flat_tariff', 'cents' => -5]);
+    }
+
+    public function testByWhenATypeDoesNotExistThenThrowsInvalidSubtypeCase(): void
+    {
+        /** @Given a name that is not the one of a class */
+        $type = 'Missing\\Tariff';
+
+        /** @Then an exception that names it is raised */
+        $this->expectException(InvalidSubtypeCase::class);
+        $this->expectExceptionMessage('Subtype Missing\\Tariff does not exist.');
+
+        /** @When deriving the cases from it */
+        Subtype::by(field: 'type', types: [$type]);
     }
 
     #[DataProvider('rulesDataProvider')]

@@ -9,10 +9,6 @@ use function in_array;
 
 final readonly class LayoutPath
 {
-    /**
-     * @param list<string> $types
-     * @param list<string> $segments
-     */
     private function __construct(private array $types, public array $segments)
     {
     }

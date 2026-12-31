@@ -25,7 +25,6 @@ final readonly class DeclaredProperty
 {
     private const string NO_SLOT = "\0";
 
-    /** @param array<string, true> $converted */
     private function __construct(
         public string $name,
         public string $slot,

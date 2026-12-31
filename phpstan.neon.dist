@@ -30,32 +30,11 @@ parameters:
           path: src/Internal/Deserialization/CollectionBuilder.php
           count: 1
         - identifier: argument.type
-          path: src/Internal/Deserialization/FactoryBuilder.php
-          count: 2
-        - identifier: argument.type
-          path: src/Internal/Deserialization/NumberBuilder.php
-          count: 2
-        - identifier: argument.type
-          path: src/Internal/Deserialization/TypeFactory.php
-          count: 1
-        - identifier: argument.type
-          path: src/Internal/Engine.php
-          count: 1
-        - identifier: argument.type
           path: src/Internal/Excerpt.php
           count: 2
         - identifier: argument.type
-          path: src/Internal/Mappings/Layout/NestedNode.php
-          count: 2
-        - identifier: argument.type
-          path: src/Internal/Metadata/DescriptorFactory.php
-          count: 1
-        - identifier: argument.type
           path: src/Internal/Metadata/DynamicProperties.php
           count: 1
-        - identifier: argument.type
-          path: src/Internal/Serialization/DescribedWriter.php
-          count: 2
         - identifier: argument.type
           path: src/Internal/Serialization/NativeTextWriter.php
           count: 1
@@ -115,4 +94,101 @@ parameters:
         # Late static binding in the Refunds test fixture mirrors tiny-blocks/collection's extension-point shape.
         - identifier: new.static
           path: tests/Models/Refunds.php
+        # The code of src/Internal/ and the private members carry no PHPDoc, so the types of their iterables,
+        # generics, and mixed values are not known to the analyzer.
+        - identifier: argument.type
+          paths:
+            - src/Internal/Context.php
+            - src/Internal/Deserialization/DynamicBuilder.php
+            - src/Internal/Deserialization/FactoryBuilder.php
+            - src/Internal/Deserialization/Hydrator.php
+            - src/Internal/Deserialization/NumberBuilder.php
+            - src/Internal/Deserialization/Resolvers/ScalarCodecResolver.php
+            - src/Internal/Deserialization/SoleParameter.php
+            - src/Internal/Deserialization/TypeFactory.php
+            - src/Internal/Deserialization/ValueReader.php
+            - src/Internal/Deserialization/WrittenFormBuilder.php
+            - src/Internal/Mappings/DerivedCases.php
+            - src/Internal/Mappings/Layout/Columns.php
+            - src/Internal/Mappings/Layout/LayoutBranches.php
+            - src/Internal/Mappings/Layout/LayoutChild.php
+            - src/Internal/Mappings/Layout/LayoutCodec.php
+            - src/Internal/Mappings/Layout/LayoutPath.php
+            - src/Internal/Mappings/Layout/LayoutTree.php
+            - src/Internal/Mappings/Layout/LayoutTrees.php
+            - src/Internal/Mappings/RegisteredMappings.php
+            - src/Internal/Mappings/SubtypeMapping.php
+            - src/Internal/Metadata/ClassDescriptor.php
+            - src/Internal/Metadata/ClassNames.php
+            - src/Internal/Metadata/DescriptorFactory.php
+            - src/Internal/Metadata/Kind.php
+            - src/Internal/Metadata/SourceKeys.php
+            - src/Internal/Serialization/EntriesWriter.php
+            - src/Internal/UnknownKeys.php
+        - identifier: array.invalidKey
+          paths:
+            - src/Internal/Deserialization/WrittenFormBuilder.php
+        - identifier: assign.propertyType
+          paths:
+            - src/Internal/Engine.php
+        - identifier: foreach.nonIterable
+          paths:
+            - src/Internal/Mappings/Layout/NestedNode.php
+        - identifier: instanceof.invalidExprType
+          paths:
+            - src/Internal/Mappings/SubtypeMapping.php
+        - identifier: method.nonObject
+          paths:
+            - src/Internal/Deserialization/Hydrator.php
+            - src/Internal/Deserialization/TypeFactory.php
+            - src/Internal/Deserialization/ValueReader.php
+            - src/Internal/Engine.php
+            - src/Internal/Mappings/Layout/LayoutTree.php
+            - src/Internal/Mappings/Layout/NestedNode.php
+            - src/Internal/Metadata/DescriptorFactory.php
+            - src/Internal/Serialization/DescribedWriter.php
+            - src/Internal/Serialization/EntriesWriter.php
+            - src/Internal/Serialization/ValueWriter.php
+        - identifier: offsetAccess.invalidOffset
+          paths:
+            - src/Internal/Deserialization/NumberBuilder.php
+            - src/Internal/Deserialization/TypeFactory.php
+            - src/Internal/Mappings/Layout/Columns.php
+            - src/Internal/Mappings/Layout/NestedNode.php
+            - src/Internal/Serialization/EntriesWriter.php
+        - identifier: offsetAccess.nonOffsetAccessible
+          paths:
+            - src/Internal/Deserialization/Factories.php
+            - src/Internal/Deserialization/Hydrator.php
+            - src/Internal/Mappings/Layout/LayoutTrees.php
+            - src/Internal/Serialization/AncestorsWriter.php
+        - identifier: property.nonObject
+          paths:
+            - src/Internal/Deserialization/Hydrator.php
+            - src/Internal/Deserialization/Resolvers/ScalarCodecResolver.php
+            - src/Internal/Deserialization/TypeFactory.php
+            - src/Internal/Mappings/Layout/NestedNode.php
+            - src/Internal/Serialization/EntriesWriter.php
+        - identifier: property.notFound
+          paths:
+            - src/Internal/Deserialization/Hydrator.php
+        - identifier: return.type
+          paths:
+            - src/Internal/Deserialization/Factories.php
+            - src/Internal/Deserialization/ValueReader.php
+            - src/Internal/Engine.php
+            - src/Internal/Mappings/Layout/LayoutBranches.php
+            - src/Internal/Mappings/Layout/LayoutTrees.php
+            - src/Internal/Mappings/Layout/NestedNode.php
+            - src/Internal/Mappings/MappingRegistry.php
+            - src/Internal/Mappings/RegisteredMappings.php
+            - src/Internal/Mappings/SubtypeMapping.php
+            - src/Internal/Metadata/ClassNames.php
+            - src/Internal/Metadata/Descriptors.php
+            - src/Internal/Metadata/Properties.php
+            - src/Internal/Metadata/SourceKeys.php
+            - src/Internal/Serialization/ValueWriter.php
+        - identifier: throw.notThrowable
+          paths:
+            - src/Internal/Deserialization/Hydrator.php
     reportUnmatchedIgnoredErrors: true

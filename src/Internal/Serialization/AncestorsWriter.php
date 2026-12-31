@@ -14,7 +14,6 @@ use function sprintf;
 
 final readonly class AncestorsWriter implements ObjectWriter
 {
-    /** @var WeakMap<object, WeakMap> */
     private WeakMap $ancestors;
 
     public function __construct(private ObjectWriter $writer)

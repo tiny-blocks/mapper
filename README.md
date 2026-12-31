@@ -141,6 +141,14 @@ Mapper::create()->withNaming(namingStrategy: SnakeCase::create())->toArray(sourc
 Registers the rule of a type. It applies wherever the type appears, nested or not, and to the classes that extend or
 implement it. The exact class wins over a parent. Between two registered parents, the one registered first wins.
 
+```php
+$days = Codec::from(
+    decode: static fn(string $day): DateTimeImmutable => new DateTimeImmutable($day),
+    encode: static fn(DateTimeImmutable $day): string => $day->format('Y-m-d')
+);
+$mapper->withMapping(type: DateTimeImmutable::class, mapping: $days)->toArray(source: $order)['placed_at']; # 2026-01-01
+```
+
 | Mapping         | Use it to                                       |
 |-----------------|-------------------------------------------------|
 | `FactoryMethod` | Build the object through its own static method. |
@@ -482,9 +490,17 @@ Configuration::default()->formatDate(date: $order->placedAt); # 2026-01-01T10:00
 
 Tells whether an object without fields is `{}` in JSON.
 
+```php
+Configuration::default()->preservingEmptyObjects()->preservesEmptyObjects(); # true
+```
+
 #### Configuration::preservesMicroseconds
 
 Tells whether dates are written with their microseconds.
+
+```php
+Configuration::default()->preservesMicroseconds(); # false
+```
 
 ### FactoryMethod
 
@@ -778,6 +794,12 @@ $mapper->toArray(source: $checkpoint, configuration: Configuration::default()->p
 Returns the scalar that represents the object, in a form that `decode` reads. It takes the place of `encode` only when
 the microseconds are preserved.
 
+```php
+$checkpoint = Checkpoint::fromText(text: '2026-01-01T10:00:00.123456+00:00');
+$configuration = Configuration::default()->preservingMicroseconds();
+$checkpoint->toScalar(configuration: $configuration); # 2026-01-01T10:00:00.123456+00:00
+```
+
 ### Structured
 
 Keeps the shape of a [single-property object](#01-why-is-an-object-with-one-property-written-as-its-value-alone), for a
@@ -872,7 +894,7 @@ $lenient->toObject(type: PaymentMethod::class, source: ['type' => 'cash'])->barc
 | `naming`  | The convention of the values, a `NamingStrategy`. `SnakeCase` when omitted.                            |
 | `default` | A closure without parameters that returns the object for an unknown value. Without it, the read fails. |
 
-Raises `InvalidSubtypeCase` when two classes have the same value.
+Raises `InvalidSubtypeCase` when a class does not exist, or two of them have the same value.
 
 #### Subtype::from
 
@@ -961,6 +983,11 @@ $refunds->toArray();                       # [['reference' => 'r-1', 'cents' => 
 #### IterableMappable::createFrom
 
 Returns the collection of the elements it receives, which are built already.
+
+```php
+$refunds = Refunds::createFrom(elements: [new Refund(reference: 'r-2', cents: 300)]);
+$refunds->toJson(); # [{"reference":"r-2","cents":300}]
+```
 
 ### Layout
 
@@ -1245,9 +1272,19 @@ $mapper->toArray(source: $customer); # ['first-name' => 'Ada', 'last-name' => 'L
 
 Returns the key of a property in the source and in the output.
 
+```php
+new KebabCase()->toSourceKey(propertyName: 'firstName'); # first-name
+```
+
 #### NamingStrategy::derivedColumn
 
 Returns the column of a flat row for the names of a nested path, from the outermost to the innermost.
+
+```php
+$segments = ['mainCamera', 'serialNumber'];
+new KebabCase()->derivedColumn(segments: $segments);     # main-camera-serial-number
+SnakeCase::create()->derivedColumn(segments: $segments); # main_camera_serial_number
+```
 
 ### Mapping
 
@@ -1306,9 +1343,21 @@ $mapper->toArray(source: $season);
 
 Receives the source as it comes, and returns the object.
 
+```php
+$mapper = Mapper::create()->withMapping(type: Period::class, mapping: new PeriodMapping());
+$period = $mapper->toObject(type: Period::class, source: '2026-01-01Z/2026-02-01Z');
+$period->end->format('Y-m-d'); # 2026-02-01
+```
+
 #### Mapping::write
 
 Receives the object, and returns a scalar or an array.
+
+```php
+$mapper = Mapper::create()->withMapping(type: Period::class, mapping: new PeriodMapping());
+$period = new Period(start: new DateTimeImmutable('2026-01-01Z'), end: new DateTimeImmutable('2026-02-01Z'));
+$mapper->toArray(source: $period); # ['2026-01-01T00:00:00+00:00/2026-02-01T00:00:00+00:00']
+```
 
 ### MappingContext
 
@@ -1318,13 +1367,28 @@ Gives a [Mapping](#mapping) the configuration of the mapper that called it. The 
 
 Returns a nested object. It takes what [Mapper::toObject](#mappertoobject) takes. A value alone goes in a list.
 
+```php
+$total = $context->read(type: Money::class, source: ['cents' => 500, 'currency' => 'BRL']);
+$total->currency;                                       # Currency::BRL
+$context->read(type: Currency::class, source: ['USD']); # Currency::USD
+```
+
 #### MappingContext::write
 
 Returns the written form of any value, with the [Configuration](#configuration) of the call.
 
+```php
+$context->write(value: $order->total); # ['cents' => 500, 'currency' => 'BRL']
+$context->write(value: Currency::USD); # USD
+```
+
 #### MappingContext::naming
 
 Returns the active [NamingStrategy](#namingstrategy).
+
+```php
+$context->naming()->toSourceKey(propertyName: 'placedAt'); # placed_at
+```
 
 ### Serializer
 
@@ -1382,13 +1446,26 @@ They read and write the properties one by one, without [ScalarCodec](#scalarcode
 
 Builds the object from an array, a JSON text, or any iterable.
 
+```php
+Contact::buildFrom(source: ['name' => 'Ada', 'phone' => '555-0100'])->phone; # 555-0100
+```
+
 #### MappableBehavior::toArray
 
 Returns the object as an array. It accepts a [Configuration](#configuration).
 
+```php
+$configuration = Configuration::default()->omittingNulls();
+new Contact(name: 'Ada')->toArray(configuration: $configuration); # ['name' => 'Ada']
+```
+
 #### MappableBehavior::toJson
 
 Returns the object as JSON. It accepts a [Configuration](#configuration).
+
+```php
+new Contact(name: 'Ada')->toJson(); # {"name":"Ada","phone":null}
+```
 
 ### Serializable
 
@@ -1398,9 +1475,19 @@ The interface of a type that writes itself. [Mappable](#mappable) and [IterableM
 
 Returns the object as an array.
 
+```php
+$refunds = Refunds::createFrom(elements: [new Refund(reference: 'r-1', cents: 100)]);
+$refunds->toArray(); # [['reference' => 'r-1', 'cents' => 100]]
+```
+
 #### Serializable::toJson
 
 Returns the object as JSON.
+
+```php
+$contact = new Contact(name: 'Ada', phone: '555-0100');
+$contact->toJson(); # {"name":"Ada","phone":"555-0100"}
+```
 
 ### Deserializable
 
@@ -1409,6 +1496,11 @@ The interface of a type that builds itself. [Mappable](#mappable) extends it.
 #### Deserializable::buildFrom
 
 Returns an instance built from an array, a JSON text, or any iterable.
+
+```php
+$contact = Contact::buildFrom(source: '{"name":"Ada"}');
+$contact->phone; # null
+```
 
 ### JsonBehavior
 
@@ -1442,6 +1534,10 @@ json_encode(['sku' => new Sku(number: 42)]); # {"sku":42}
 #### JsonBehavior::toJson
 
 The method that your class writes. It returns the object as JSON.
+
+```php
+new Sku(number: 42)->toJson(); # 42
+```
 
 ### KeyPreservation
 

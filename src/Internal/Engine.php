@@ -26,7 +26,6 @@ use TinyBlocks\Mapper\Internal\Serialization\GuardedWriter;
 use TinyBlocks\Mapper\Internal\Serialization\MappedWriter;
 use TinyBlocks\Mapper\Internal\Serialization\ObjectWriter;
 use TinyBlocks\Mapper\Internal\Serialization\ValueWriter;
-use TinyBlocks\Mapper\JsonColumn;
 use TinyBlocks\Mapper\NamingStrategy;
 use TypeError;
 use ValueError;
@@ -35,7 +34,6 @@ final class Engine
 {
     private static ?Engine $identity = null;
 
-    /** @var array<string, LayoutCodec> */
     private array $layouts = [];
 
     private ?Factories $factories = null;
@@ -151,7 +149,6 @@ final class Engine
         return $isAcyclic ? $writer : new GuardedWriter(writer: $writer);
     }
 
-    /** @param array<string, JsonColumn|string> $paths */
     public function arguments(string $type, array $paths, mixed $source): array
     {
         $layout = $this->layouts[serialize($paths)] ??= new LayoutCodec(
@@ -211,7 +208,6 @@ final class Engine
         return $route->isCircular($type) ? new CircularResolver(type: $type, resolver: $resolver) : $resolver;
     }
 
-    /** @return array<string, string> */
     public function sourceKeys(string $type): array
     {
         return $this->sourceKeys->of(descriptor: Descriptors::of(type: $type));
@@ -264,14 +260,6 @@ final class Engine
         ];
     }
 
-    /**
-     * @param array{
-     *     registry: MappingRegistry,
-     *     strategy: NamingStrategy,
-     *     keyPolicy: KeyPolicy,
-     *     invalidValues: InvalidValues
-     * } $data
-     */
     public function __unserialize(array $data): void
     {
         $this->registry = $data['registry'];

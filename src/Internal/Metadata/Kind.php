@@ -32,7 +32,6 @@ enum Kind: string
     case TRAVERSABLE = 'traversable';
     case SCALAR_CODEC = 'scalar_codec';
 
-    /** @param list<ScalarCodecBinding> $scalarCodecs */
     public static function of(string $type, array $scalarCodecs): Kind
     {
         return match (true) {
@@ -49,7 +48,6 @@ enum Kind: string
         };
     }
 
-    /** @param list<ScalarCodecBinding> $scalarCodecs */
     public function formOf(?string $factory, ?DeclaredProperty $property, array $scalarCodecs): ValueForm
     {
         $isBuiltFromElements = !is_null($factory) && !is_null($property);

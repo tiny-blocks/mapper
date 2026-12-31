@@ -21,7 +21,12 @@ final readonly class ObjectBuilders
         $keys = $this->engine->sourceKeys(type: $type);
 
         if (!is_null($descriptor->factory)) {
-            return new FactoryBuilder(keys: $keys, engine: $this->engine, descriptor: $descriptor);
+            return new FactoryBuilder(
+                keys: $keys,
+                engine: $this->engine,
+                method: $descriptor->factory,
+                descriptor: $descriptor
+            );
         }
 
         $keyPolicy = $this->engine->keyPolicy();

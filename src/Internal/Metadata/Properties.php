@@ -29,7 +29,6 @@ final class Properties
         return count($declared) === 1 ? array_first($declared) : null;
     }
 
-    /** @return array<string, DeclaredProperty> */
     public static function declaredBy(?ReflectionClass $reflection): array
     {
         if (is_null($reflection)) {

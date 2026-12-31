@@ -17,7 +17,6 @@ final class ScalarCodecs
     {
     }
 
-    /** @return list<ScalarCodecBinding> */
     public static function declaredBy(?ReflectionClass $reflection): array
     {
         if (is_null($reflection)) {

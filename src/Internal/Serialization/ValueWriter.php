@@ -16,13 +16,10 @@ use function is_object;
 
 final class ValueWriter
 {
-    /** @var array<string, EntriesWriter|DynamicWriter> */
     private array $entries = [];
 
-    /** @var array<string, ObjectWriter> */
     private array $writers = [];
 
-    /** @var array<string, ObjectWriter> */
     private array $described = [];
 
     private readonly CollectionWriter $collections;

@@ -16,7 +16,6 @@ use function is_null;
 
 final class Factories
 {
-    /** @var array<string, array<string, TypeFactory>> */
     private array $factories = [];
 
     public function __construct(private readonly Engine $engine, private readonly SourceKeys $sourceKeys)

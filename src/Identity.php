@@ -30,12 +30,8 @@ final readonly class Identity implements NamingStrategy
 
     public function derivedColumn(array $segments): string
     {
-        $parts = [];
+        $nested = array_map(ucfirst(...), array_slice($segments, 1));
 
-        foreach ($segments as $index => $segment) {
-            $parts[] = $index === 0 ? $segment : ucfirst($segment);
-        }
-
-        return implode('', $parts);
+        return implode('', [array_first($segments), ...$nested]);
     }
 }

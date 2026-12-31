@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Mapper\Internal\Serialization;
 
+use BackedEnum;
+use DateTimeInterface;
 use TinyBlocks\Mapper\Configuration;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
-use TinyBlocks\Mapper\Internal\Metadata\Kind;
+use Traversable;
+use UnitEnum;
 
 final readonly class DescribedWriter implements ObjectWriter
 {
@@ -16,15 +19,20 @@ final readonly class DescribedWriter implements ObjectWriter
 
     public function write(object $subject, Configuration $configuration): mixed
     {
-        return match ($this->descriptor->kind) {
-            Kind::DATE_TIME    => $configuration->formatDate(date: $subject),
-            Kind::PURE_ENUM    => $this->descriptor->declaredProperties['name']->property->getValue($subject),
-            Kind::BACKED_ENUM  => $this->descriptor->declaredProperties['value']->property->getValue($subject),
-            Kind::SCALAR_CODEC => $this->descriptor->scalarCodecs[0]->write(
-                subject: $subject,
+        $codecs = $this->descriptor->scalarCodecs;
+
+        return match (true) {
+            $subject instanceof DateTimeInterface             => $configuration->formatDate(date: $subject),
+            $subject instanceof BackedEnum                    => $subject->value,
+            $subject instanceof UnitEnum                      => $subject->name,
+            $codecs === [] && $subject instanceof Traversable => $this->collections->write(
+                values: $subject,
                 configuration: $configuration
             ),
-            default            => $this->collections->write(values: $subject, configuration: $configuration)
+            default                                           => $codecs[0]->write(
+                subject: $subject,
+                configuration: $configuration
+            )
         };
     }
 }

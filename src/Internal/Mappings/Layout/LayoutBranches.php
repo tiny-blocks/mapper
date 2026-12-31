@@ -6,7 +6,6 @@ namespace TinyBlocks\Mapper\Internal\Mappings\Layout;
 
 use Closure;
 use TinyBlocks\Mapper\Internal\Mappings\MappingRegistry;
-use TinyBlocks\Mapper\Internal\Metadata\ClassNames;
 use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
 use TinyBlocks\Mapper\Internal\Metadata\Descriptors;
 use TinyBlocks\Mapper\NamingStrategy;
@@ -15,7 +14,6 @@ use function is_null;
 
 final readonly class LayoutBranches
 {
-    /** @param array<string, LayoutNode> $overrides */
     public function __construct(
         private LayoutTree $tree,
         private NamingStrategy $naming,
@@ -24,7 +22,6 @@ final readonly class LayoutBranches
     ) {
     }
 
-    /** @param Closure(): ClassNames $classes */
     public function branchFor(LayoutPath $path, Closure $classes, DeclaredProperty $property): LayoutNode
     {
         $class = $property->type->className();

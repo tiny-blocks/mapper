@@ -7,7 +7,6 @@ namespace TinyBlocks\Mapper\Internal\Deserialization;
 use Exception;
 use TinyBlocks\Mapper\Internal\KeyPolicy;
 use TinyBlocks\Mapper\Internal\Metadata\ClassDescriptor;
-use TinyBlocks\Mapper\Internal\Metadata\DeclaredProperty;
 use TypeError;
 use ValueError;
 
@@ -17,10 +16,6 @@ use function gettype;
 
 final readonly class Hydrator implements ObjectBuilder
 {
-    /**
-     * @param array<string, string> $keys
-     * @param array<string, DeclaredProperty> $properties
-     */
     public function __construct(
         private array $keys,
         private KeyPolicy $keyPolicy,

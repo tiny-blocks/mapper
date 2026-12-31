@@ -19,13 +19,8 @@ use function sprintf;
 
 final readonly class TypeFactory
 {
-    /** @var array<int|string, string> */
     private array $knownKeys;
 
-    /**
-     * @param list<FactoryParameter> $parameters
-     * @param array<string, string> $propertyKeys
-     */
     public function __construct(
         private FactoryCall $call,
         private ?SoleParameter $sole,

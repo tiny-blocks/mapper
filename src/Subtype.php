@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace TinyBlocks\Mapper;
 
 use Closure;
-use ReflectionClass;
 use TinyBlocks\Mapper\Exceptions\InvalidSubtypeCase;
+use TinyBlocks\Mapper\Internal\Mappings\DerivedCases;
 use TinyBlocks\Mapper\Internal\Mappings\SubtypeMapping;
 
 /**
@@ -31,7 +31,7 @@ final class Subtype
      * @param NamingStrategy|null $naming The convention used to derive values from short names. Defaults to snake_case.
      * @param Closure|null $default Factory used when no case matches. Signature: <code>fn(): object</code>.
      * @return Mapping The configured mapping.
-     * @throws InvalidSubtypeCase When two types derive the same subtype value.
+     * @throws InvalidSubtypeCase When a type does not exist, or two of them derive the same subtype value.
      */
     public static function by(
         string $field,
@@ -39,22 +39,9 @@ final class Subtype
         ?NamingStrategy $naming = null,
         ?Closure $default = null
     ): Mapping {
-        $strategy = ($naming ?? SnakeCase::create());
-        $cases = [];
+        $derived = DerivedCases::from(types: $types, naming: ($naming ?? SnakeCase::create()));
 
-        foreach ($types as $type) {
-            $value = $strategy->toSourceKey(new ReflectionClass(objectOrClass: $type)->getShortName());
-
-            if (array_key_exists($value, $cases)) {
-                $template = 'Subtype value "%s" is derived from more than one type (%s and %s).';
-
-                throw new InvalidSubtypeCase(message: sprintf($template, $value, $cases[$value], $type));
-            }
-
-            $cases[$value] = $type;
-        }
-
-        return new SubtypeMapping(cases: $cases, field: $field, default: $default);
+        return new SubtypeMapping(cases: $derived->classes, field: $field, default: $default);
     }
 
     /**
