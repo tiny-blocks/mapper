@@ -55,6 +55,7 @@
     + [Integrating](#integrating)
         - [Serializer and Deserializer](#serializer-and-deserializer)
         - [Mappable](#mappable)
+        - [JsonBehavior](#jsonbehavior)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -1299,6 +1300,35 @@ $contact->toJson(configuration: Configuration::default()->omittingNulls()); # {"
   that has them.
 * `Mappable` joins two interfaces that can be used apart: `Serializable`, with `toArray` and `toJson`, and
   `Deserializable`, with `buildFrom`.
+
+#### JsonBehavior
+
+A type that writes its own JSON in `toJson` uses this trait to implement `JsonSerializable`. `json_encode` then writes
+the same form, also when the object is inside another one.
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use TinyBlocks\Mapper\JsonBehavior;
+
+final readonly class Sku implements JsonSerializable
+{
+    use JsonBehavior;
+
+    public function __construct(private int $number)
+    {
+    }
+
+    public function toJson(): string
+    {
+        return (string)$this->number;
+    }
+}
+
+json_encode(['sku' => new Sku(number: 42)]); # {"sku":42}
+```
 
 ## FAQ
 
