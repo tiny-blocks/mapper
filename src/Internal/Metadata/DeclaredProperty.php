@@ -151,14 +151,8 @@ final readonly class DeclaredProperty
             return null;
         }
 
-        if ($this->property->isInitialized($instance)) {
-            return $this->property->getValue($instance);
-        }
+        $loaded = $this->property->getDeclaringClass()->initializeLazyObject($instance);
 
-        $class = $this->property->getDeclaringClass();
-        $isLazy = $class->isUninitializedLazyObject($instance)
-            || $class->initializeLazyObject($instance) !== $instance;
-
-        return $isLazy ? $this->valueOr(absent: null, instance: $instance) : null;
+        return $this->property->isInitialized($loaded) ? $this->property->getValue($loaded) : null;
     }
 }
